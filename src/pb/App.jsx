@@ -1033,8 +1033,8 @@ export default function App() {
                     ])}
                   </ol>}
                   <div className="acciones">
-                    <button className="btn-negro btn-recorrer" onClick={empezar}>
-                      <Icono nombre="caminar" size={16} color="#fff" />Caminar
+                    <button className="btn-negro btn-recorrer boton-brillo" onClick={empezar}>
+                      <span className="boton-brillo-texto"><Icono nombre="caminar" size={16} color="#fff" />Caminar</span>
                     </button>
                     {!INSERTADO && !EN_MARCO && <button className="btn-claro" onClick={() => setQr(true)}>QR</button>}
                     <button className="btn-claro" onClick={() => setDestino(null)} aria-label="Cerrar ruta">Cerrar</button>
