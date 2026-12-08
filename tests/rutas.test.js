@@ -162,6 +162,21 @@ test('los conectores paran en ambientes que existen y son ascensores o escaleras
   }
 })
 
+test('ascensores de servicio (detrás de Usados, P48): solo del personal en todos los pisos; los pacientes van por los del hall', () => {
+  for (const id of ['ascensores-servicio-1', 'ascensores-servicio-2']) {
+    const c = edificio.conectores.find((x) => x.id === id)
+    assert.ok(c?.personal, `${id} no es del personal`)
+    for (const s of c.paradas) assert.ok(pisos[s.piso].ambientes.find((a) => a.id === s.ambiente).personal, `${id} en ${s.piso} se ve como destino de pacientes`)
+  }
+  // de la Puerta 1 a lugares de pacientes de los pisos altos: nunca por los de servicio
+  for (const piso of ['P1', 'P2', 'P3']) {
+    for (const a of pisos[piso].ambientes.filter((x) => x.nombre && x.dest && !x.personal && x.cat !== 'ascensores' && x.cat !== 'escaleras').slice(0, 10)) {
+      const r = rutaEdificio({ edificio, pisos, origen: { piso: 'PB', ...P1 }, destino: { piso, id: a.id, punto: a.dest }, buscar: buscarRuta, medir: metrosHasta })
+      assert.ok(!r?.vertical || !r.vertical.conector.personal, `${piso} ${a.nombre}: usa ${r?.vertical?.conector.id}`)
+    }
+  }
+})
+
 test('piso alto del Banco de Sangre: el personal llega desde la planta baja por su escalera; los pacientes no', () => {
   const cuarentena = pisos.P1.ambientes.find((a) => a.nombre === 'Cuarentena')
   assert.ok(cuarentena, 'falta Cuarentena en el piso 1')

@@ -415,6 +415,13 @@ PASOS = {
     'P3': [[[74.3, 87.33], [75.5, 87.33]]],      # vano entre el filtro de pacientes y los baños de Trasplantes
 }
 
+# pasos cerrados (aberturas que la ruta no debe usar): muro de 15 cm sobre la línea
+CERRAR = {
+    # puerta doble de emergencia del pasillo junto a Hab 101 (entre el pilar y el bloque de SS.HH.): desde ese lado se
+    # llega a la escalera y los ascensores rodeando los SS.HH. por el norte y bajando por el este
+    'P1': [[[70.4, 52.88], [71.7, 52.92]]],
+}
+
 LUGARES = {
     # subsuelo, zonas de servicio: las secciones de cada una (sin muros entre ellas en el plano), solo del personal
     'SB': [
@@ -720,6 +727,7 @@ def main():
         cfg['lugares'] = lug
         cfg['pasos'] = [{'tipo': 'abrir', 'puntos': pp} for pp in PASOS.get(piso, [])]
         cfg['pasos'] += [{'tipo': 'linea', 'puntos': pp} for pp in LINEAS.get(piso, [])]
+        cfg['pasos'] += [{'tipo': 'cerrar', 'puntos': pp} for pp in CERRAR.get(piso, [])]
         nuevos = {z['nombre']: z for z in LETREROS.get(piso, [])}
         cfg['letreros'] = [nuevos.pop(l['nombre'], l) for l in (cfg.get('letreros') or [])] + list(nuevos.values())
         # puertas que se abren solas por nombre: el cuarto renombrado conserva la regla
