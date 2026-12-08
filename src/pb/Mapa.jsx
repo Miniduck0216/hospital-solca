@@ -24,8 +24,8 @@ const ROTULO_PLANO = { color: ['case', ['==', ['get', 'pasillo'], 1], '#7487A3',
 const ALTO = 0.9
 // el único color fuerte del mapa: destino, ruta y flecha del recorrido
 const AZUL = '#2F5BEA'
-// velocidad de la flecha del recorrido en metros por segundo (antes 1,3: se veía lenta)
-const VELOCIDAD_FLECHA = 2.6
+// velocidad de la flecha del recorrido en metros por segundo (antes 1,3 y 2,6: se veía lenta)
+const VELOCIDAD_FLECHA = 3.6
 // línea de la ruta: la parte por recorrer (clara) y la ya caminada (azul), como el trayecto de Uber
 const RUTA_PENDIENTE = '#9DB8EE'
 const esPlano = (a) => !!PLANO[a.cat] || (!a.nombre && a.area >= 30)

@@ -10,7 +10,6 @@ import { BASE, aLonLat, rumbo, dePlano, CATS, proveedorGeo } from './datos.js'
 import { urlArchivo } from './geometria.js'
 import { PAGINA } from './paginaInicial.js'
 import { Cargando } from './Cargando.jsx'
-import { puntosRuta, PASO_RUTA } from './puntosRuta.js'
 import { Exterior } from './Exterior3D.jsx'
 import { Letreros } from './Letreros3D.jsx'
 import { LIGERO, REDUCIR } from './rendimiento.js'
@@ -104,6 +103,11 @@ function SueloMapa({ centro, onListo }) {
 // el único color fuerte de la vista es el azul del destino y de la ruta
 const PALETA = Object.fromEntries(Object.entries(CATS).map(([k, c]) => [k, c.relleno]))
 const AZUL = '#2F5BEA'
+// la línea de la ruta: ancho en metros, y el color de la parte por recorrer (la ya caminada va en AZUL)
+const RUTA_ANCHO = 0.3
+const RUTA_PENDIENTE = '#9DB8EE'
+// velocidad del personaje en metros por segundo (igual que la flecha del 2D)
+const VELOCIDAD = 3.6
 // los colores con que se exportaron los GLB (los rellenos de CATS de entonces): con ellos se reconoce la categoría de
 // cada grupo de pisos del modelo. No cambian aunque cambie la paleta de CATS (cambiarían al regenerar los GLB).
 const RELLENO_GLB = { consulta: '#E3EBFC', espera: '#E2F3E7', banos: '#DDF0F7', farmacia: '#EFE7FB', administracion: '#FFF0D6', circulacion: '#FFFFFF',
@@ -287,8 +291,7 @@ function medir(pts) {
 
 // ruta 3D: el camino que recorre el personaje, simplificado (Douglas-Peucker, 0,25 m) con las esquinas apenas
 // redondeadas (0,5 m). Va pegado al piso y respeta la profundidad: muros y personaje la tapan como debe.
-// Se dibuja como pasos: discos azules con filete blanco cada PASO_RUTA metros (ver puntosRuta); los ya caminados
-// quedan en gris según la posición del personaje.
+// Se dibuja como una línea en el piso: la parte por recorrer va clara y la ya caminada azul, según la posición del personaje.
 // No se usan las «esquinas» del tramo: el personaje camina la curva de redondeo, y una línea recta por esas
 // esquinas se separaría de él hasta casi un metro.
 function simplificar(P, tol) {
@@ -360,6 +363,23 @@ function cercano(D, p, pista) {
   return { seg, pt }
 }
 
+// cinta plana de ancho `ancho` sobre la línea P (metros del plano), a altura h sobre el piso
+function cinta(P, ancho, h) {
+  if (P.length < 2) return new THREE.BufferGeometry()
+  const pos = [], idx = []
+  for (let i = 0; i < P.length; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const nx = -(b[1] - a[1]) / l * ancho / 2, ny = (b[0] - a[0]) / l * ancho / 2
+    pos.push(P[i][0] + nx, h, -(P[i][1] + ny), P[i][0] - nx, h, -(P[i][1] - ny))
+  }
+  for (let i = 0; i < P.length - 1; i++) { const k = 2 * i; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  return g
+}
+
 function Ruta({ ruta, andado, persona, sigue = null, onSeguir }) {
   const D = useMemo(() => redondearEsquinas(simplificar(ruta.pts, 0.25), 0.5, LIGERO ? 2 : 4), [ruta])
   const cum = useMemo(() => {
@@ -383,39 +403,20 @@ function Ruta({ ruta, andado, persona, sigue = null, onSeguir }) {
     ult.current = arc
     setCorte({ seg, pt, arc })
   })
-  // pasos: un disco azul con filete blanco cada PASO_RUTA metros sobre la línea; los ya caminados, en gris
-  const pasos = useMemo(() => puntosRuta(D, PASO_RUTA), [D])
-  const filetes = useRef(null), discos = useRef(null)
-  useEffect(() => {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))
-    const uno = new THREE.Vector3(1, 1, 1)
-    pasos.forEach((p, i) => {
-      for (const [ref, h] of [[filetes, 0.088], [discos, 0.092]]) {
-        if (!ref.current) continue
-        m.compose(E([p.x, p.y], h), q, uno)
-        ref.current.setMatrixAt(i, m)
-      }
-    })
-    for (const ref of [filetes, discos]) if (ref.current) { ref.current.count = pasos.length; ref.current.instanceMatrix.needsUpdate = true }
-  }, [pasos])
-  useEffect(() => {
-    const mesh = discos.current
-    if (!mesh) return
-    const azul = new THREE.Color(AZUL), gris = new THREE.Color('#B9C3D3')
-    pasos.forEach((p, i) => mesh.setColorAt(i, corte && p.s <= corte.arc ? gris : azul))
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  }, [pasos, corte])
-  const capa = { polygonOffset: true, toneMapped: false }
+  // línea en el piso, como en el mapa 2D: la parte por recorrer va clara y lo caminado azul, hasta la flecha
+  const pendiente = useMemo(() => cinta(D, RUTA_ANCHO, 0.09), [D])
+  const hecha = useMemo(() => corte ? cinta([...D.slice(0, corte.seg), corte.pt], RUTA_ANCHO, 0.095) : null, [D, corte])
+  useEffect(() => () => hecha?.dispose(), [hecha])
   return (
     <group>
-      <instancedMesh key={`f${pasos.length}`} ref={filetes} args={[null, null, Math.max(1, pasos.length)]} frustumCulled={false}>
-        <circleGeometry args={[LIGERO ? 0.13 : 0.115, 16]} />
-        <meshBasicMaterial color="#FFFFFF" polygonOffsetFactor={-2} polygonOffsetUnits={-2} {...capa} />
-      </instancedMesh>
-      <instancedMesh key={`d${pasos.length}`} ref={discos} args={[null, null, Math.max(1, pasos.length)]} frustumCulled={false}>
-        <circleGeometry args={[LIGERO ? 0.1 : 0.085, 16]} />
-        <meshBasicMaterial color="#FFFFFF" polygonOffsetFactor={-4} polygonOffsetUnits={-4} {...capa} />
-      </instancedMesh>
+      <mesh geometry={pendiente} frustumCulled={false}>
+        <meshBasicMaterial color={RUTA_PENDIENTE} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} toneMapped={false} />
+      </mesh>
+      {hecha && (
+        <mesh geometry={hecha} frustumCulled={false}>
+          <meshBasicMaterial color={AZUL} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} toneMapped={false} />
+        </mesh>
+      )}
       {sigue
         ? <Html position={E(ruta.pts[ruta.pts.length - 1], 1.6)} center zIndexRange={[20, 0]}><button type="button" className="marca-sigue" onClick={() => onSeguir?.()}>{sigue.texto}</button></Html>
         : <Meta pos={ruta.pts[ruta.pts.length - 1]} />}
@@ -692,7 +693,7 @@ function Puertas({ puertas, plano, persona, ruta, recorrer, corte }) {
   )
 }
 
-// el personaje recorre la ruta a 1,3 m/s. La cámara lo acompaña como en un juego en tercera persona: se traslada con
+// el personaje recorre la ruta a VELOCIDAD m/s. La cámara lo acompaña como en un juego en tercera persona: se traslada con
 // él, y con el ratón (o el dedo) se puede girar alrededor, subir o bajar la mirada y acercar, sin perderlo de foco
 function Caminante({ ruta, recorrer, pausa = false, controles, libre, andado, alTerminar, onAvance, desde, persona, base = 0 }) {
   const ref = useRef()
@@ -713,7 +714,7 @@ function Caminante({ ruta, recorrer, pausa = false, controles, libre, andado, al
     if (!ref.current) return
     // tope de 0,25 s por cuadro: en un equipo lento el personaje no camina en cámara lenta
     // en pausa (esperando el ascensor, por ejemplo) el personaje se queda quieto
-    if (recorrer && !fin.current && !pausa) t.current += Math.min(dt, 0.25) * 1.3
+    if (recorrer && !fin.current && !pausa) t.current += Math.min(dt, 0.25) * VELOCIDAD
     const s = Math.min(t.current, L)
     const q = en(s)
     if (recorrer) andado.current = s
