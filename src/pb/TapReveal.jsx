@@ -4,8 +4,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { LIGERO } from './rendimiento.js'
 
-// En tarjetas muy grandes las celdas crecen para que pintar y ordenar no se dispare.
-const MAX_CELDAS = 40000
+// Tope de celdas: en tarjetas grandes las celdas crecen para que pintar y ordenar no se dispare (tótem).
+const MAX_CELDAS = 4000
 // Un toque solo fija el origen de la disolución si la revelación llega enseguida.
 const VIDA_ORIGEN_MS = 250
 
