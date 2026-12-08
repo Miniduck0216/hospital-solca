@@ -19,14 +19,16 @@ const ruta = (id) => buscarRuta(d, P1.punto, amb(id).dest, [P1.id, id])
 // largo máximo desde la Puerta 1 (antes de «rutas cortas» entre paréntesis). Las rutas por el centro de los pasillos
 // son entre 0 y 1,5 m más largas que las que rozaban las paredes (Imagen 55,3 → 56,3 m; Cajas 1 45,2 → 46,7 m). Por
 // el eje de los pasillos y halls anchos (ver costoCentro en datos.js) cruzan los halls por la mitad: Cajas 1 49,3 m,
-// Imagen 58,1 m, RPIS 9,1 m.
+// Imagen 58,1 m, RPIS 9,1 m. La línea ortogonal (solo tramos a 0°, 45° y 90°: un atajo en otro ángulo se vuelve una L
+// o un tramo a 45° más uno recto) es entre 1 y 6 % más larga, y algo más en las rutas cortas que cruzan el hall:
+// Espera · Secretaría 52,8 m, Cajas 1 51,4 m, Laboratorio 79,0 m, Imagen 61,7 m, Farmacia 16,6 m, RPIS 10,4 m.
 const TOPES = {
-  a142: 52,   // Espera · Secretaría · Información (120,4 m: daba la vuelta por el Pasillo Central)
-  a345: 50,   // Cajas 1 · Planta Baja (49,2 m)
-  a124: 76,   // Laboratorio Clínico (75,1 m)
-  a110: 59,   // Imagen (57,1 m)
-  a4: 16,     // Farmacia (15,3 m)
-  a16: 9.5,   // RPIS (8,1 m)
+  a142: 54,   // Espera · Secretaría · Información (120,4 m: daba la vuelta por el Pasillo Central)
+  a345: 52.5, // Cajas 1 · Planta Baja (49,2 m)
+  a124: 80,   // Laboratorio Clínico (75,1 m)
+  a110: 63,   // Imagen (57,1 m)
+  a4: 17.5,   // Farmacia (15,3 m)
+  a16: 11,    // RPIS (8,1 m)
 }
 
 test('desde la Puerta 1, las rutas más pedidas no pasan de su largo esperado', () => {

@@ -123,8 +123,9 @@ test('Hab 101 (Piso 1) → ascensores: rodea los SS.HH. por el norte, no cruza l
   for (let i = 1; i < t.pts.length; i++) assert.ok(!cruza(t.pts[i - 1], t.pts[i]), 'cruza la puerta cerrada')
   // por el norte: pasa por encima del bloque de SS.HH.
   assert.ok(Math.max(...t.pts.map((p) => p[1])) > 57)
-  // antes: 7 quiebres y 7 ondas
-  assert.ok(quiebres(t.esquinas) <= 5, `${quiebres(t.esquinas)} quiebres`)
+  // antes: 7 quiebres y 7 ondas. Con la línea ortogonal (solo 0°, 45° y 90°) la salida de la habitación y la llegada a
+  // los ascensores llevan un tramo a 45° cada una: 6 quiebres
+  assert.ok(quiebres(t.esquinas) <= 6, `${quiebres(t.esquinas)} quiebres`)
   assert.ok(ondas(t.pts) <= 4, `${ondas(t.pts)} ondas`)
 })
 

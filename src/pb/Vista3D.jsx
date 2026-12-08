@@ -289,60 +289,17 @@ function medir(pts) {
   return { L, en }
 }
 
-// ruta 3D: el camino que recorre el personaje, simplificado (Douglas-Peucker, 0,25 m) con las esquinas apenas
-// redondeadas (0,5 m). Va pegado al piso y respeta la profundidad: muros y personaje la tapan como debe.
+// ruta 3D: la misma línea del 2D (tramos rectos a 0°, 45° y 90° con dobleces en ángulo, ver buscarRuta en ruta.js),
+// que es la que recorre el personaje. Va pegada al piso y respeta la profundidad: muros y personaje la tapan como debe.
 // Se dibuja como una línea en el piso: la parte por recorrer va clara y la ya caminada azul, según la posición del personaje.
-// No se usan las «esquinas» del tramo: el personaje camina la curva de redondeo, y una línea recta por esas
-// esquinas se separaría de él hasta casi un metro.
-function simplificar(P, tol) {
-  if (P.length < 3) return P
-  const keep = new Uint8Array(P.length)
-  keep[0] = 1; keep[P.length - 1] = 1
-  const pila = [[0, P.length - 1]]
-  while (pila.length) {
-    const [a, b] = pila.pop()
-    const [ax, ay] = P[a], [bx, by] = P[b]
-    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1
-    let mx = 0, im = -1
-    for (let i = a + 1; i < b; i++) {
-      const d = Math.abs((P[i][0] - ax) * dy - (P[i][1] - ay) * dx) / l
-      if (d > mx) { mx = d; im = i }
-    }
-    if (mx > tol) { keep[im] = 1; pila.push([a, im], [im, b]) }
+// Puntos repetidos o casi (menos de 1 cm) se quitan: con ellos la cinta no sabe hacia dónde va.
+function sinRepetidos(P) {
+  const out = []
+  for (const p of P) {
+    const u = out[out.length - 1]
+    if (!u || Math.hypot(p[0] - u[0], p[1] - u[1]) > 0.01) out.push(p)
   }
-  return P.filter((_, i) => keep[i])
-}
-
-// redondea cada vértice con un arco de radio r (sin pasar de la mitad de los tramos vecinos)
-function redondearEsquinas(P, r, seg) {
-  if (P.length < 3) return P
-  const out = [P[0]]
-  for (let i = 1; i < P.length - 1; i++) {
-    const V = P[i], A = P[i - 1], B = P[i + 1]
-    const la = Math.hypot(A[0] - V[0], A[1] - V[1]) || 1, lb = Math.hypot(B[0] - V[0], B[1] - V[1]) || 1
-    const u = [(A[0] - V[0]) / la, (A[1] - V[1]) / la], w = [(B[0] - V[0]) / lb, (B[1] - V[1]) / lb]
-    const phi = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1])))   // ángulo interior del giro
-    if (phi > Math.PI * 0.94) { out.push(V); continue }   // casi recto: no hay esquina
-    const t = Math.tan(phi / 2)
-    const rr = Math.min(r, 0.5 * la * t, 0.5 * lb * t)
-    const d = rr / t
-    const T1 = [V[0] + u[0] * d, V[1] + u[1] * d], T2 = [V[0] + w[0] * d, V[1] + w[1] * d]
-    const bx = u[0] + w[0], by = u[1] + w[1], bl = Math.hypot(bx, by) || 1
-    const dc = rr / Math.sin(phi / 2)
-    const C = [V[0] + (bx / bl) * dc, V[1] + (by / bl) * dc]
-    const a1 = Math.atan2(T1[1] - C[1], T1[0] - C[0])
-    let da = Math.atan2(T2[1] - C[1], T2[0] - C[0]) - a1
-    while (da > Math.PI) da -= 2 * Math.PI
-    while (da < -Math.PI) da += 2 * Math.PI
-    out.push(T1)
-    for (let k = 1; k < seg; k++) {
-      const a = a1 + (da * k) / seg
-      out.push([C[0] + rr * Math.cos(a), C[1] + rr * Math.sin(a)])
-    }
-    out.push(T2)
-  }
-  out.push(P[P.length - 1])
-  return out
+  return out.length >= 2 ? out : P.slice(0, 2)
 }
 
 // punto de la línea más cercano a p: el tramo (seg-1, seg) y el punto; busca cerca del último tramo y, si
@@ -363,14 +320,26 @@ function cercano(D, p, pista) {
   return { seg, pt }
 }
 
-// cinta plana de ancho `ancho` sobre la línea P (metros del plano), a altura h sobre el piso
+// cinta plana de ancho `ancho` sobre la línea P (metros del plano), a altura h sobre el piso. En cada doblez el borde
+// va en inglete (la esquina en ángulo, con el mismo ancho en los dos tramos)
 function cinta(P, ancho, h) {
   if (P.length < 2) return new THREE.BufferGeometry()
   const pos = [], idx = []
+  const normal = (a, b) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+    return l < 1e-6 ? null : [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]
+  }
   for (let i = 0; i < P.length; i++) {
-    const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-    const nx = -(b[1] - a[1]) / l * ancho / 2, ny = (b[0] - a[0]) / l * ancho / 2
+    const n1 = i > 0 ? normal(P[i - 1], P[i]) : null, n2 = i < P.length - 1 ? normal(P[i], P[i + 1]) : null
+    let nx = 0, ny = 0
+    if (n1 && n2) {
+      const mx = n1[0] + n2[0], my = n1[1] + n2[1], ml = Math.hypot(mx, my)
+      if (ml > 1e-6) {
+        const k = Math.min(2, 1 / Math.max(0.5, (mx / ml) * n1[0] + (my / ml) * n1[1]))
+        nx = (mx / ml) * k; ny = (my / ml) * k
+      } else { nx = n1[0]; ny = n1[1] }
+    } else if (n1 || n2) { nx = (n1 || n2)[0]; ny = (n1 || n2)[1] }
+    nx *= ancho / 2; ny *= ancho / 2
     pos.push(P[i][0] + nx, h, -(P[i][1] + ny), P[i][0] - nx, h, -(P[i][1] - ny))
   }
   for (let i = 0; i < P.length - 1; i++) { const k = 2 * i; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
@@ -381,7 +350,7 @@ function cinta(P, ancho, h) {
 }
 
 function Ruta({ ruta, andado, persona, sigue = null, onSeguir }) {
-  const D = useMemo(() => redondearEsquinas(simplificar(ruta.pts, 0.25), 0.5, LIGERO ? 2 : 4), [ruta])
+  const D = useMemo(() => sinRepetidos(ruta.pts), [ruta])
   const cum = useMemo(() => {
     const c = [0]
     for (let i = 1; i < D.length; i++) c.push(c[i - 1] + Math.hypot(D[i][0] - D[i - 1][0], D[i][1] - D[i - 1][1]))
@@ -721,8 +690,11 @@ function Caminante({ ruta, recorrer, pausa = false, controles, libre, andado, al
     paso.current.s = s; paso.current.mov = recorrer && !pausa && !fin.current && s < L
     ref.current.position.set(q.x, 0.02, -q.y)
     persona.current = [q.x, q.y]
-    // el frente del personaje (+z local) mira hacia donde avanza
-    ref.current.rotation.y = Math.atan2(q.dx, -q.dy)
+    // el frente del personaje (+z local) mira hacia donde avanza; en un doblez de la ruta (en ángulo) gira en un
+    // instante corto en vez de saltar
+    const haciaDonde = Math.atan2(q.dx, -q.dy)
+    const dr = ((((haciaDonde - ref.current.rotation.y) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI
+    ref.current.rotation.y = !recorrer || Math.abs(dr) < 1e-3 ? haciaDonde : ref.current.rotation.y + dr * (1 - Math.exp(-Math.min(dt, 0.1) * 14))
     if (recorrer && controles.current) {
       const c = controles.current
       const obj = new THREE.Vector3(q.x, base + 1.3, -q.y)

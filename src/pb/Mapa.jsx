@@ -340,9 +340,10 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       map.addLayer({ id: 'barandas', type: 'fill-extrusion', source: 'barandas', paint: { 'fill-extrusion-color': '#B8C2D0', 'fill-extrusion-height': 1.0, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 1 } })
       map.addLayer({ id: 'viseras-3d', type: 'fill-extrusion', source: 'viseras', paint: { 'fill-extrusion-color': '#E9ECF1', 'fill-extrusion-height': 4.2, 'fill-extrusion-base': 3.7, 'fill-extrusion-opacity': 0.6 } })
       // ruta: una línea continua en el piso, como el trayecto de Uber. La parte por recorrer va clara y lo ya caminado
-      // se pinta azul encima, avanzando con la flecha. En el tótem es un poco más gruesa (pantalla grande)
+      // se pinta azul encima, avanzando con la flecha. En el tótem es un poco más gruesa (pantalla grande). Los dobleces
+      // van en ángulo (inglete), como la línea: tramos rectos a 0°, 45° y 90°, sin curvas
       const escala = LIGERO ? 1.1 : 1
-      const linea = (id, fuente, color) => map.addLayer({ id, type: 'line', source: fuente, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
+      const linea = (id, fuente, color) => map.addLayer({ id, type: 'line', source: fuente, layout: { 'line-cap': 'round', 'line-join': 'miter', 'line-miter-limit': 2 }, paint: {
         'line-color': color, 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 4 * escala, 21, 9 * escala, 22, 13 * escala],
       } })
       linea('ruta-pasos', 'ruta', RUTA_PENDIENTE)
