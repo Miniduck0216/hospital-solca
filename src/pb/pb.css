@@ -542,3 +542,22 @@ body { background: #E9EDF1; }
 @keyframes brillo-barrido { 0% { transform: translateX(-100%); } 50%, 100% { transform: translateX(100%); } }
 @keyframes brillo-borde { 0% { background-position: 100% 0; opacity: 0; } 25% { opacity: 1; } 50% { background-position: 0% 0; opacity: 0; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .boton-brillo::before, .boton-brillo::after { animation: none; opacity: 0; } }
+
+/* Color de la guía según la categoría elegida (CATS[…].acento: Consultorios azul, Farmacia morado…): la píldora, la
+   burbuja de la lupa y la categoría marcada. Sin categoría, gris claro como antes. La barra «Guía del hospital» toma
+   el color del destino elegido; sin destino, gris. */
+.goo-buscador { --guia-fondo: var(--guia, #2F5BEA); }
+.goo-pildora::before, .goo-burbuja { background: var(--guia-fondo); transition: background .3s; }
+.foco-sel { background: var(--guia, #2F5BEA); box-shadow: 0 4px 14px color-mix(in srgb, var(--guia, #2F5BEA) 38%, transparent); transition: transform .45s cubic-bezier(.34, 1.3, .64, 1), opacity .2s, background .3s; }
+.foco-luz { background: radial-gradient(120px circle at var(--luz-x) 100%, color-mix(in srgb, var(--guia, #2F5BEA) 16%, transparent), transparent 55%); }
+.goo-buscador.gris { --guia-fondo: #EEF1F5; }
+.goo-buscador.gris .goo-pildora, .goo-buscador.gris .goo-pildora input { color: var(--m-tinta); }
+.goo-buscador.gris .goo-pildora input::placeholder { color: var(--m-gris); }
+.goo-buscador.gris .goo-pildora .icono-btn { background: rgba(30, 42, 74, .07); color: var(--m-tinta); }
+.goo-buscador.gris .goo-pildora .icono-btn:hover { background: rgba(30, 42, 74, .12); }
+.pb-app .goo-buscador.gris .goo-pildora input:focus-visible { box-shadow: inset 0 0 0 2px rgba(30, 42, 74, .2); }
+.pb-app .goo-buscador.gris .goo-pildora button:focus-visible { outline-color: var(--m-tinta); }
+.goo-buscador.gris.brota:not(.sin-goo) .pb-lista button { background: #F1F3F6; }
+.goo-buscador:not(.gris).brota:not(.sin-goo) .pb-lista button { background: color-mix(in srgb, var(--guia) 12%, #fff); }
+.pb-app .barra-buscar { background: var(--guia-barra, rgba(30, 42, 74, .05)); color: var(--guia-barra-tinta, var(--m-tinta)); }
+.pb-app .barra-buscar:hover { background: var(--guia-barra, rgba(30, 42, 74, .09)); filter: brightness(.97); }

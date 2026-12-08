@@ -231,7 +231,8 @@ function Buscador({ lugares, pisos, origen, modo, cat, desde, onElegir, onCerrar
     return () => { vivo = false; clearTimeout(t) }
   }, [clave, nFilas, filas.length])
   return (
-    <div className={`tarjeta pb-buscador goo-buscador${SIN_GOO ? ' sin-goo' : ''}${brota ? ' brota' : ''}`} role="dialog" aria-label={modo === 'origen' ? 'Elegir punto de partida' : 'Guía del hospital'}>
+    <div className={`tarjeta pb-buscador goo-buscador${SIN_GOO ? ' sin-goo' : ''}${brota ? ' brota' : ''}${filtro ? '' : ' gris'}`}
+      style={filtro ? { '--guia': (CATS[filtro] || CATS.otro).acento } : undefined} role="dialog" aria-label={modo === 'origen' ? 'Elegir punto de partida' : 'Guía del hospital'}>
       {!SIN_GOO && <FiltroGoo />}
       <div ref={cabeza} className="pb-busca-fila goo-cabeza">
         <div className="goo-pildora">
@@ -239,7 +240,7 @@ function Buscador({ lugares, pisos, origen, modo, cat, desde, onElegir, onCerrar
           <input ref={inp} value={q} onChange={(e) => setQ(e.target.value)} placeholder={modo === 'origen' ? '¿Dónde estás?' : 'Buscar en la guía: servicio, consultorio, baño…'} aria-label="Buscar" />
         </div>
         {/* burbuja de la lupa: un toque lleva al campo (en el tótem abre el teclado) */}
-        <span className="goo-burbuja" aria-hidden="true" onClick={() => inp.current?.focus()}><Icono nombre="buscar" size={18} color="#fff" grosor={2.4} /></span>
+        <span className="goo-burbuja" aria-hidden="true" onClick={() => inp.current?.focus()}><Icono nombre="buscar" size={18} color={filtro ? '#fff' : '#14181F'} grosor={2.4} /></span>
       </div>
       <BarraFoco items={CHIPS_FOCO} activo={chipDe(filtro)} onElegir={(c) => setFiltro(filtro === c.cat ? null : c.cat)} />
       <ul className="pb-lista">
@@ -1017,7 +1018,7 @@ export default function App() {
                 <source media="(max-width: 560px)" srcSet={`${import.meta.env.BASE_URL}marca/solca-emblema.png`} />
                 <img src={`${import.meta.env.BASE_URL}marca/solca-logo.png`} alt="SOLCA Núcleo de Quito" />
               </picture>
-              <button className="barra-buscar" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBuscando({ modo: 'destino', desde: { x: r.left, w: r.width } }) }}>
+              <button className="barra-buscar" style={destino ? { '--guia-barra': colorDe(destino), '--guia-barra-tinta': '#fff' } : undefined} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBuscando({ modo: 'destino', desde: { x: r.left, w: r.width } }) }}>
                 <Icono nombre="buscar" size={18} />
                 <span>{destino ? destino.nombre : 'Guía del hospital'}</span>
               </button>
