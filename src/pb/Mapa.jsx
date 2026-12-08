@@ -1,6 +1,6 @@
 // Mapa 2D: calles, parqueaderos y manzanas reales de OpenStreetMap (OpenFreeMap) con la planta baja real del
 // hospital encima, con aspecto sobrio de plano: cuartos como bloques bajos de tonos casi neutros con muros blancos,
-// pasillos planos y claros, íconos redondos por categoría, nombres y la ruta como pasos: puntos azules cada metro.
+// pasillos planos y claros, íconos redondos por categoría, nombres y la ruta como una línea en el piso que se completa al caminar.
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { aLonLat, dePlano, rumbo, CATS, ICONO_LUGAR } from './datos.js'
 import { Icono } from '../ui/mapa2d/Iconos.jsx'
 import { LIGERO, REDUCIR } from './rendimiento.js'
-import { puntosRuta, CADA } from './puntosRuta.js'
 
 const ESTILO = 'https://tiles.openfreemap.org/styles/positron'
 const FONDO = { version: 8, sources: {}, layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': '#ECEFF3' } }] }
@@ -25,6 +24,10 @@ const ROTULO_PLANO = { color: ['case', ['==', ['get', 'pasillo'], 1], '#7487A3',
 const ALTO = 0.9
 // el único color fuerte del mapa: destino, ruta y flecha del recorrido
 const AZUL = '#2F5BEA'
+// velocidad de la flecha del recorrido en metros por segundo (antes 1,3 y 2,6: se veía lenta)
+const VELOCIDAD_FLECHA = 3.6
+// línea de la ruta: la parte por recorrer (clara) y la ya caminada (azul), como el trayecto de Uber
+const RUTA_PENDIENTE = '#9DB8EE'
 const esPlano = (a) => !!PLANO[a.cat] || (!a.nombre && a.area >= 30)
 const TINTA_RUTA = '#1E2A4A'
 
@@ -127,6 +130,23 @@ const rumboHacia = (dx, dy) => rumbo() + (Math.atan2(dx, dy) * 180) / Math.PI
 const girarHacia = (b, meta, k) => b + ((((meta - b) % 360) + 540) % 360 - 180) * k   // por el lado más corto
 
 const vacio = FC([])
+// la parte de la ruta ya caminada: desde el origen hasta la distancia s (metros), con el último punto en la flecha
+const tramoHecho = (pts, s) => {
+  const out = [aLonLat(pts[0][0], pts[0][1])]
+  let acum = 0
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]
+    const seg = Math.hypot(x1 - x0, y1 - y0)
+    if (acum + seg >= s) {
+      const t = seg ? (s - acum) / seg : 0
+      out.push(aLonLat(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
+      return out
+    }
+    acum += seg
+    out.push(aLonLat(x1, y1))
+  }
+  return out
+}
 
 // modo ligero (tótem): los íconos de lugares se dibujan dentro del mapa (en la tarjeta gráfica) y no como elementos de
 // la página, que el mapa debía reubicar uno por uno en cada cuadro: con decenas en pantalla, el recorrido iba a saltos.
@@ -158,7 +178,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
   const listoRef = useRef(false)
   useEffect(() => { listoRef.current = listo }, [listo])
   const cb = useRef({})
-  cb.current = { onElegir, onHover, onPick, pick, onFinRecorrer, onAvance, desde, pausa, plano, onSeguir }
+  cb.current = { onElegir, onHover, onPick, pick, onFinRecorrer, onAvance, desde, pausa, plano, onSeguir, foco, pin }
   const marcas = useRef([])
   const marcasRuta = useRef([])
   const marcaPin = useRef(null)   // pin «Tótem» de los modos elegir y ver
@@ -193,7 +213,6 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
   const posFlecha = useRef(null)   // dónde va la flecha del recorrido (coordenadas del plano)
   const soltarCamara = useRef(null)   // vuelve a seguir la flecha aunque la persona haya movido el mapa
   const refrescarRuta = useRef(null)   // repinta lo caminado (en gris) sobre la línea de la ruta
-  const quitarZoomRuta = useRef(null)   // deja de repintar los pasos al cambiar el zoom (ruta anterior)
   const zoomBoton = (dz) => {
     const m = mapa.current
     if (!m) return
@@ -320,17 +339,14 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       map.addLayer({ id: 'mamparas', type: 'line', source: 'mamparas', minzoom: 17.5, paint: { 'line-color': '#6E9CC4', 'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1, 21, 3] } })
       map.addLayer({ id: 'barandas', type: 'fill-extrusion', source: 'barandas', paint: { 'fill-extrusion-color': '#B8C2D0', 'fill-extrusion-height': 1.0, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 1 } })
       map.addLayer({ id: 'viseras-3d', type: 'fill-extrusion', source: 'viseras', paint: { 'fill-extrusion-color': '#E9ECF1', 'fill-extrusion-height': 4.2, 'fill-extrusion-base': 3.7, 'fill-extrusion-opacity': 0.6 } })
-      // ruta: pasos (puntos azules chicos con filete blanco, cada 0,4 m) a distancia constante en metros, quietos; lo ya caminado en el
-      // recorrido queda en gris encima. De lejos se ve uno de cada 2, 4, 8… pasos (ver CADA y el efecto de la ruta)
-      // para que no se peguen. En el tótem son un poco más grandes (pantalla grande, se ve de más lejos)
+      // ruta: una línea continua en el piso, como el trayecto de Uber. La parte por recorrer va clara y lo ya caminado
+      // se pinta azul encima, avanzando con la flecha. En el tótem es un poco más gruesa (pantalla grande)
       const escala = LIGERO ? 1.1 : 1
-      const pasos = (id, fuente, color) => map.addLayer({ id, type: 'circle', source: fuente, paint: {
-        'circle-color': color, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 17, 2.2 * escala, 21, 2.6 * escala, 22, 3.6 * escala],
-        'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 17, 0.9 * escala, 22, 1.5 * escala],
-        'circle-pitch-alignment': 'map',
+      const linea = (id, fuente, color) => map.addLayer({ id, type: 'line', source: fuente, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
+        'line-color': color, 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 4 * escala, 21, 9 * escala, 22, 13 * escala],
       } })
-      pasos('ruta-pasos', 'ruta', AZUL)
-      pasos('ruta-hecha', 'ruta-hecha', '#B9C3D3')
+      linea('ruta-pasos', 'ruta', RUTA_PENDIENTE)
+      linea('ruta-hecha', 'ruta-hecha', AZUL)
       // la ruta va en el piso, debajo de los bloques: las paredes de delante la tapan (perspectiva correcta)
       for (const id of ['ruta-pasos', 'ruta-hecha']) map.moveLayer(id, 'ambientes-3d')
       // vista Plano: el dibujo del DWG sobre los pisos de color y bajo la ruta (que se ve encima de todo el plano)
@@ -413,7 +429,11 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       })
       map.on('click', (e) => { if (cb.current.pick) { const [x, y] = dePlano(e.lngLat.lng, e.lngLat.lat); cb.current.onPick?.(x, y) } })
       setListo(true)
-      encuadrar()
+      // con un lugar marcado o buscado, la vista llega a él: si no, el mapa se encuadra en el edificio entero (al volver
+      // del 3D o de otra vista, el mapa se recrea y antes perdía el lugar)
+      const sitio = cb.current.foco || cb.current.pin
+      if (sitio) map.jumpTo({ center: aLonLat(sitio.x, sitio.y), zoom: Math.max(map.getZoom(), 19.4), bearing: rumbo() })
+      else encuadrar()
     }
     map.on('style.load', preparar)
     if (map.isStyleLoaded()) preparar()
@@ -541,37 +561,17 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     marcasRuta.current.forEach((m) => m.remove())
     marcasRuta.current = []
     refrescarRuta.current = null
-    quitarZoomRuta.current?.()
-    quitarZoomRuta.current = null
     if (!ruta) { map.getSource('ruta').setData(vacio); map.getSource('ruta-hecha').setData(vacio); return }
     const coords = ruta.pts.map(([x, y]) => aLonLat(x, y))
-    // los pasos de la ruta (ver puntosRuta): según el zoom se dibuja uno de cada n (CADA), siempre a la misma distancia
-    // en metros a lo largo de toda la ruta; el primero y el último (el destino) se ven con cualquier zoom
-    const pasos = puntosRuta(ruta.pts)
-    const rasgos = pasos.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: aLonLat(p.x, p.y) } }))
-    const cadaN = () => CADA.find(([z]) => map.getZoom() >= z)[1]
-    const elegir = (hasta, n) => rasgos.filter((_, i) => i < hasta && (i % n === 0 || i === pasos.length - 1))
     const src = map.getSource('ruta-hecha')
-    let n = 0
-    // lo ya caminado por el personaje: los mismos pasos, en gris, desde el origen hasta donde va (ver el recorrido)
+    map.getSource('ruta').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } })
+    // lo ya caminado por el personaje: la línea azul desde el origen hasta donde va la flecha (ver el recorrido)
     refrescarRuta.current = () => {
       if (mapa.current !== map) return
       const a = andado.current
       if (a === null || a < 0.5) { src.setData(vacio); return }
-      let h = 0
-      while (h < pasos.length && pasos[h].s <= a) h++
-      src.setData({ type: 'FeatureCollection', features: elegir(h, n) })
+      src.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: tramoHecho(ruta.pts, a) } })
     }
-    const pintar = () => {
-      const m = cadaN()
-      if (m === n) return
-      n = m
-      map.getSource('ruta').setData({ type: 'FeatureCollection', features: elegir(pasos.length, n) })
-      refrescarRuta.current?.()
-    }
-    pintar()
-    map.on('zoom', pintar)
-    quitarZoomRuta.current = () => map.off('zoom', pintar)
     refrescarRuta.current()
     const ini = document.createElement('div')
     ini.className = 'marca-origen'
@@ -692,17 +692,17 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       if (t0 === null) t0 = now + espera
       // modo ligero: 30 cuadros por segundo bastan para seguir la ruta
       if (LIGERO && now - ultCuadro < 33) { animCam.current = requestAnimationFrame(paso); return }
-      // avance a 1,3 m/s; en pausa (p. ej. esperando el ascensor) la flecha se queda quieta y la cámara queda libre
+      // avance a VELOCIDAD_FLECHA; en pausa (p. ej. esperando el ascensor) la flecha se queda quieta y la cámara queda libre
       const dt = ultT === null ? 0 : Math.min(0.25, (now - ultT) / 1000)
       ultT = now
-      if (now >= t0 && !cb.current.pausa) sAvz = Math.min(L, sAvz + dt * 1.3)
+      if (now >= t0 && !cb.current.pausa) sAvz = Math.min(L, sAvz + dt * VELOCIDAD_FLECHA)
       ultCuadro = now
       const sAct = Math.max(0, sAvz)
       // avance para la barra de navegación (paso actual y metros que faltan), unas 4 veces por segundo
       if (now - ultAv > 250 || sAct >= L) { ultAv = now; cb.current.onAvance?.(sAct, L) }
       andado.current = sAct
       // lo caminado se repinta de a poco (cada segundo en el tótem): rehacerlo en cada cuadro recalcula el mapa
-      if (now - ultRuta > (LIGERO ? 1000 : 250) || sAct >= L) { ultRuta = now; refrescarRuta.current?.() }
+      if (now - ultRuta > (LIGERO ? 1000 : 80) || sAct >= L) { ultRuta = now; refrescarRuta.current?.() }
       const q = en(sAct)
       posFlecha.current = q
       dibujar(q)
