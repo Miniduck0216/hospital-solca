@@ -85,7 +85,9 @@ export function textoVertical(op, edificio, origen, destino) {
 export function rutaEdificio({ edificio, pisos, origen, destino, via = VIA_POR_DEFECTO, accesible = false, admin = false, buscar, medir }) {
   const opts = { accesible }
   if (origen.piso === destino.piso) {
-    const r = buscar(pisos[origen.piso], origen.punto, destino.punto, [origen.id, destino.id], opts)
+    const dd = pisos[origen.piso]
+    const a = frente(dd, origen.punto, origen.id), b = frente(dd, destino.punto, destino.id)
+    const r = buscar(dd, a.punto, b.punto, [a.id, b.id], opts)
     return r ? { tramos: [{ piso: origen.piso, ...r }], metros: r.metros, vertical: null, alternativa: null, aviso: null } : null
   }
   const dO = pisos[origen.piso], dD = pisos[destino.piso]
@@ -110,8 +112,9 @@ function armarTramos(op, { pisos, origen, destino, buscar, opts }) {
   const dO = pisos[origen.piso], dD = pisos[destino.piso]
   const pa = ambientePunto(dO, op.paradaOrigen.ambiente), pb = ambientePunto(dD, op.paradaDestino.ambiente)
   if (!pa || !pb) return null
-  const t1 = buscar(dO, origen.punto, pa, [origen.id, op.paradaOrigen.ambiente], opts)
-  const t2 = buscar(dD, pb, destino.punto, [op.paradaDestino.ambiente, destino.id], opts)
+  const a = frente(dO, pa, op.paradaOrigen.ambiente), b = frente(dD, pb, op.paradaDestino.ambiente)
+  const t1 = buscar(dO, origen.punto, a.punto, [origen.id, a.id], opts)
+  const t2 = buscar(dD, b.punto, destino.punto, [b.id, destino.id], opts)
   if (!t1 || !t2) return null
   return [{ piso: origen.piso, ...t1 }, { piso: destino.piso, ...t2 }]
 }
@@ -119,6 +122,13 @@ function armarTramos(op, { pisos, origen, destino, buscar, opts }) {
 const ambientePunto = (d, id) => {
   const a = d?.ambientes?.find((x) => x.id === id)
   return a ? a.dest || a.lbl : null
+}
+
+// un ascensor se toma desde el punto frente al centro de su puerta (a.frente, ver frenteAscensor en datos.js): la
+// ruta llega y sale justo ahí, como punto suelto. Los demás ambientes siguen terminando en su puerta.
+const frente = (d, punto, id) => {
+  const a = id && d?.ambientes?.find((x) => x.id === id)
+  return a && a.cat === 'ascensores' && a.frente ? { punto: a.frente, id: null } : { punto, id }
 }
 
 /**

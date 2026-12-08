@@ -202,6 +202,13 @@ async function cargarDatosDe(cambiosLocales, opciones) {
     const c = d.nav.cuarto[i]
     if (!d.nav.bandaAdmin[i] && d.nav.celdas[i] && c && d.ambientes[c - 1].personal) d.nav.bandaAdmin[i] = 1
   }
+  // ascensores: la ruta llega y sale frente al centro de su puerta (ver frenteAscensor)
+  d.ambientes.forEach((a, k) => {
+    if (a.cat !== 'ascensores') return
+    const f = frenteAscensor(d, k + 1) || frenteAscensor(d, k + 1, d.nav.bandaAdmin)
+    if (f) a.frente = f
+    else delete a.frente
+  })
   return d
 }
 
@@ -700,6 +707,93 @@ function alcanzables(d) {
     if ((x > 0 && banda[i - 1]) || (x < w - 1 && banda[i + 1]) || (y > 0 && banda[i - w]) || (y < h - 1 && banda[i + w])) reach.add(cuarto[i])
   }
   return reach
+}
+
+// Punto frente a la puerta de un ascensor: en el eje de la puerta y a unos 0,7 m de su pared (entre 0,6 y 0,9), sobre el piso de paso.
+// La ruta llega y sale de ahí (ver rutaEdificio): sin él terminaba en la primera celda del ascensor que tocaba, a un
+// costado de la puerta. Puerta = celdas del ascensor que tocan la franja de paso de otro ambiente que no sea otro
+// ascensor (un paso abierto entre dos ascensores no es su puerta); si hay varias, la más ancha.
+// null si el ascensor no tiene puerta a un espacio común o no cabe el punto.
+export function frenteAscensor(d, q, banda = d.nav.banda) {
+  const { w, h, x0, y0, res, celdas, cuarto } = d.nav
+  const otroAscensor = (c) => c && d.ambientes[c - 1]?.cat === 'ascensores'
+  const puerta = new Map()   // celda -> vector hacia afuera
+  for (let i = 0; i < w * h; i++) {
+    if (cuarto[i] !== q || !celdas[i]) continue
+    const x = i % w, y = (i / w) | 0
+    let sx = 0, sy = 0
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+      const j = ny * w + nx
+      if (celdas[j] && banda[j] && cuarto[j] !== q && !otroAscensor(cuarto[j])) { sx += dx; sy += dy }
+    }
+    if (sx || sy) puerta.set(i, [sx, sy])
+  }
+  if (!puerta.size) return null
+  // grupos de celdas vecinas (8 vecinos): cada grupo es una puerta
+  const visto = new Set()
+  let mejor = null
+  for (const i0 of puerta.keys()) {
+    if (visto.has(i0)) continue
+    const grupo = [], pila = [i0]
+    visto.add(i0)
+    while (pila.length) {
+      const i = pila.pop()
+      grupo.push(i)
+      const x = i % w, y = (i / w) | 0
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const j = (y + dy) * w + (x + dx)
+        if (puerta.has(j) && !visto.has(j)) { visto.add(j); pila.push(j) }
+      }
+    }
+    if (!mejor || grupo.length > mejor.length) mejor = grupo
+  }
+  // centro de la puerta y normal hacia afuera (perpendicular al eje de la puerta, del lado del paso)
+  let cx = 0, cy = 0, nx = 0, ny = 0
+  for (const i of mejor) { cx += i % w; cy += (i / w) | 0; const [a, b] = puerta.get(i); nx += a; ny += b }
+  cx /= mejor.length; cy /= mejor.length
+  if (mejor.length > 1) {
+    let sxx = 0, syy = 0, sxy = 0
+    for (const i of mejor) { const u = (i % w) - cx, v = ((i / w) | 0) - cy; sxx += u * u; syy += v * v; sxy += u * v }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy)   // eje de la puerta
+    const px = -Math.sin(ang), py = Math.cos(ang)
+    const s = px * nx + py * ny >= 0 ? 1 : -1
+    nx = px * s; ny = py * s
+  }
+  const L = Math.hypot(nx, ny)
+  if (!L) return null
+  nx /= L; ny /= L
+  const centro = [x0 + cx * res, y0 + cy * res]
+  const libre = (p, propio) => {
+    const ix = Math.round((p[0] - x0) / res), iy = Math.round((p[1] - y0) / res)
+    if (ix < 0 || iy < 0 || ix >= w || iy >= h) return false
+    const j = iy * w + ix
+    return !!celdas[j] && (banda[j] === 1 || (propio && cuarto[j] === q))
+  }
+  // distancia a la pared del ascensor (su polígono): se busca la más cercana a 0,7 m, entre 0,6 y 0,9 m (sin
+  // polígono, la distancia se cuenta desde el centro de la puerta en la rejilla)
+  const pg = d.ambientes[q - 1]?.pg
+  const aPared = (p) => (pg?.length ? Math.min(...pg.flatMap((r) => r.slice(1).map((b, k) => distSeg(p, r[k], b)))) : Math.hypot(p[0] - centro[0], p[1] - centro[1]))
+  const opciones = []
+  for (let D = 0.2; D <= 1.4 + 1e-9; D += 0.05) {
+    const p = [centro[0] + nx * D, centro[1] + ny * D]
+    const m = aPared(p)
+    if (m >= 0.6 - 1e-6 && m <= 0.9 + 1e-6) opciones.push([Math.abs(m - 0.7), D, p])
+  }
+  opciones.sort((a, b) => a[0] - b[0])
+  for (const [, D, p] of opciones) {
+    let ok = libre(p, false)
+    for (let t = 0.1; ok && t < D; t += 0.1) ok = libre([centro[0] + nx * t, centro[1] + ny * t], true)
+    if (ok) return [+p[0].toFixed(2), +p[1].toFixed(2)]
+  }
+  return null
+}
+
+function distSeg(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L))
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 }
 
 // --- georreferencia (misma fórmula que planta_real/web/exportar_datos.py)
