@@ -2,8 +2,8 @@
 // Los pacientes caminan solo por la red de pasillos trazada en el plano (líneas verdes) y su franja cercana.
 // La ruta termina en la puerta del destino: no entra a consultorios, farmacia, baños ni oficinas.
 // Sale de su propio cuarto (origen) por la puerta. Línea: A* sobre la rejilla con un costo que crece al alejarse del
-// eje de cada pasillo (en proporción a su ancho: ver costoCentro en datos.js), estirada por línea de vista sin
-// alejarse del eje más que el camino de la rejilla y con las esquinas apenas redondeadas para dibujarla.
+// eje de cada pasillo (en proporción a su ancho: ver costoCentro en datos.js); luego, cerca de ese camino, la línea
+// ortogonal: solo tramos rectos a 0°, 45°, 90° o 135° con dobleces en ángulo, sin curvas (ver ANCHO_FRANJA).
 import { ambienteEn } from './datos.js'
 
 // Costo por metro según dónde se camina. La red de líneas verdes (y el pasillo por donde va, hasta RADIO_RED celdas de
@@ -15,7 +15,7 @@ import { ambienteEn } from './datos.js'
 export const COSTO_FRANJA = 1.15
 export const COSTO_VEREDA = 6
 export const RADIO_RED = 8
-// La línea estirada no se aleja del eje más que el camino de la rejilla: en cada punto conserva la holgura de ese camino
+// La línea ortogonal no se aleja del eje más que el camino de la rejilla: en cada punto conserva la holgura de ese camino
 // salvo TOLERANCIA_EJE (o la fracción FRACCION_EJE de esa holgura en un paso angosto, como una puerta), y no se le pide
 // más de HOLGURA_MAX (en un hall basta con no acercarse a las paredes). Nunca menos que HOLGURA_MIN (o el 85 % de la
 // holgura del camino, si es más angosto): no roza las esquinas.
@@ -105,35 +105,118 @@ function libreMasCercana(nav, cx, cy, pasa) {
   return null
 }
 
-// curva en cada giro, solo para dibujarlo: el vértice se reemplaza por una curva cuadrática corta (hasta 1 m del
-// vértice) que empieza y termina en el pasillo. Si la curva se saldría de la franja, se prueba una más corta y, si no
-// cabe, se deja el giro. Antes llegaba a 2,2 m: con giros seguidos las curvas se unían en una línea ondulada.
-const RADIOS_CURVA = [1, 0.75, 0.5, 0.3]
-function redondear(P, enPaso, reqs = []) {
-  if (P.length < 3) return P
-  const out = [P[0]]
-  for (let i = 1; i < P.length - 1; i++) {
-    const V = P[i], A = P[i - 1], B = P[i + 1]
-    const req = Math.min(reqs[i - 1] ?? 0, reqs[i] ?? 0)
-    const la = Math.hypot(A[0] - V[0], A[1] - V[1]), lb = Math.hypot(B[0] - V[0], B[1] - V[1])
-    let hecho = false
-    for (const r of RADIOS_CURVA) {
-      const f = Math.min(r, 0.5 * la, 0.5 * lb)
-      if (f < 0.12) continue
-      const a = [V[0] + ((A[0] - V[0]) * f) / la, V[1] + ((A[1] - V[1]) * f) / la]
-      const b = [V[0] + ((B[0] - V[0]) * f) / lb, V[1] + ((B[1] - V[1]) * f) / lb]
-      const curva = [a]
-      for (let k = 1; k <= 8; k++) {
-        const t = k / 9
-        curva.push([(1 - t) ** 2 * a[0] + 2 * (1 - t) * t * V[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * V[1] + t * t * b[1]])
-      }
-      curva.push(b)
-      if (curva.every((p) => enPaso(p, req))) { out.push(...curva); hecho = true; break }
-    }
-    if (!hecho) out.push(V)
+// Línea ortogonal: solo tramos rectos en las ocho direcciones de la rejilla (0°, 45°, 90°, 135°…), que va alineada con
+// los muros del edificio, y dobleces en ángulo, sin curvas. Se busca de nuevo sobre la rejilla, en una franja de
+// ANCHO_FRANJA celdas alrededor del camino de la primera búsqueda, con el mismo costo por celda (que lleva al eje del
+// pasillo) más un costo por cada giro (GIRO_FIJO y GIRO_45 por cada 45°, en celdas): la línea queda en la mitad del
+// pasillo con pocos dobleces. En un hall abierto sale una L o un tramo a 45°. Antes la línea estirada iba en cualquier
+// ángulo y cada giro llevaba una curva: con giros seguidos se veía ondulada.
+export const ANCHO_FRANJA = 8
+export const GIRO_45 = 2
+export const GIRO_FIJO = 6
+const DIRS = [[1, 0, 1], [1, 1, 1.4142], [0, 1, 1], [-1, 1, 1.4142], [-1, 0, 1], [-1, -1, 1.4142], [0, -1, 1], [1, -1, 1.4142]]
+
+// arreglos de trabajo por rejilla (se reutilizan entre búsquedas)
+function trabajo(nav) {
+  const N = nav.w * nav.h
+  if (!nav._orto || nav._orto.N !== N) nav._orto = { N, idx: new Int32Array(N).fill(-1) }
+  return nav._orto
+}
+
+// une a→b (metros) con tramos ortogonales: directo si ya va en una de las ocho direcciones (o es muy corto); si no, un
+// tramo a 45° y uno recto (o al revés), el primero que no pise muro. Sin salida, directo.
+function unirOrto(nav, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy)
+  if (L < 0.5) return [b]
+  const ang = Math.atan2(dy, dx), k = Math.round(ang / (Math.PI / 4))
+  if (Math.abs(ang - (k * Math.PI) / 4) < (1 * Math.PI) / 180) return [b]
+  const ax = Math.abs(dx), ay = Math.abs(dy), m = Math.min(ax, ay)
+  const diag = [Math.sign(dx) * m, Math.sign(dy) * m]
+  const resto = [dx - diag[0], dy - diag[1]]
+  for (const pri of [diag, resto]) {
+    const X = [a[0] + pri[0], a[1] + pri[1]]
+    if (sinMuro(nav, a, X) && sinMuro(nav, X, b)) return [X, b]
   }
-  out.push(P[P.length - 1])
-  return out
+  return [b]
+}
+
+// Centro fino: la rejilla es de 25 cm y el eje de un pasillo angosto suele caer entre dos filas de celdas, así que el
+// tramo queda hasta 12,5 cm corrido. Cada tramo recto (horizontal o vertical) de un pasillo de menos de ANCHO_CENTRADO
+// se corre de lado, hasta media celda, según la holgura de las celdas de cada lado (con muros a ambos lados, la
+// holgura crece hacia el eje y la diferencia entre los dos lados da el corrimiento). Sus esquinas se mueven sobre los
+// tramos vecinos: siguen en ángulo recto o a 45°. No se corre si un tramo cambiaría de sentido o pisaría un muro.
+const ANCHO_CENTRADO = 300   // cm de ancho de pasillo (holgura de 150 cm en el eje)
+function centrarTramos(nav, E, libre) {
+  const { w, h, res, x0, y0, dMuro, celdas } = nav
+  const n = E.length
+  if (n < 2) return
+  const cel = (p) => [Math.round((p[0] - x0) / res), Math.round((p[1] - y0) / res)]
+  const enLinea = (a, b) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(L / (res / 2)))
+    for (let k = 0; k <= m; k++) {
+      const [x, y] = cel([a[0] + ((b[0] - a[0]) * k) / m, a[1] + ((b[1] - a[1]) * k) / m])
+      if (x < 0 || y < 0 || x >= w || y >= h || !celdas[y * w + x] || !libre(y * w + x)) return false
+    }
+    return true
+  }
+  // intersección de la recta por P con dirección u y la recta por Q con dirección v
+  const cruce = (P, u, Q, v) => {
+    const den = u[0] * v[1] - u[1] * v[0]
+    if (Math.abs(den) < 1e-9) return null
+    const s = ((Q[0] - P[0]) * v[1] - (Q[1] - P[1]) * v[0]) / den
+    return [P[0] + u[0] * s, P[1] + u[1] * s]
+  }
+  const dir = (a, b) => [b[0] - a[0], b[1] - a[1]]
+  for (let i = 0; i < n - 1; i++) {
+    const A = E[i], B = E[i + 1], u = dir(A, B)
+    const L = Math.hypot(u[0], u[1])
+    if (L < 0.75 || (Math.abs(u[0]) > 1e-6 && Math.abs(u[1]) > 1e-6)) continue
+    const nx = Math.abs(u[0]) > 1e-6 ? 0 : 1, ny = 1 - nx   // normal: hacia +y en un tramo horizontal, +x en uno vertical
+    // solo cuenta lo más angosto del tramo (una puerta, un paso entre tabiques): ahí importa quedar al medio. Las
+    // celdas sin holgura (el vano de la puerta del destino, dentro del muro) no cuentan
+    const mu = []
+    const m = Math.round(L / res)
+    for (let k = 0; k <= m; k++) {
+      const [x, y] = cel([A[0] + (u[0] * k) / m, A[1] + (u[1] * k) / m])
+      const xa = x + nx, ya = y + ny, xb = x - nx, yb = y - ny
+      if (xb < 0 || yb < 0 || xa >= w || ya >= h || !dMuro[y * w + x]) continue
+      mu.push([dMuro[y * w + x], dMuro[ya * w + xa] - dMuro[yb * w + xb]])
+    }
+    if (!mu.length) continue
+    const dMin = Math.min(...mu.map((s) => s[0]))
+    if (2 * dMin >= ANCHO_CENTRADO) continue
+    let suma = 0, cuenta = 0
+    for (const [dc, df] of mu) if (dc <= dMin + res * 50) { suma += df; cuenta++ }
+    const c = Math.max(-0.5, Math.min(0.5, suma / cuenta / (2 * res * 100)))   // celdas
+    const delta = c * res
+    if (Math.abs(delta) < 0.02) continue
+    const A2 = [A[0] + nx * delta, A[1] + ny * delta], B2 = [B[0] + nx * delta, B[1] + ny * delta]
+    const nA = i > 0 ? cruce(A2, u, E[i - 1], dir(E[i - 1], A)) : A2
+    const nB = i < n - 2 ? cruce(B2, u, E[i + 2], dir(B, E[i + 2])) : B2
+    if (!nA || !nB) continue
+    // los tramos vecinos y este conservan su sentido y no pisan muros
+    const igual = (p, q, r, s) => (q[0] - p[0]) * (s[0] - r[0]) + (q[1] - p[1]) * (s[1] - r[1]) > 0
+    if (!igual(nA, nB, A, B)) continue
+    if (i > 0 && !(igual(E[i - 1], nA, E[i - 1], A) && enLinea(E[i - 1], nA))) continue
+    if (i < n - 2 && !(igual(nB, E[i + 2], B, E[i + 2]) && enLinea(nB, E[i + 2]))) continue
+    if (!enLinea(nA, nB)) continue
+    E[i] = nA; E[i + 1] = nB
+  }
+}
+
+// punta del tramo A→B (A es la punta) movida sobre su recta hasta quedar frente al punto p, si p está a menos de 0,6 m
+// de esa recta, el corrimiento es de menos de 0,6 m sin pasar de B y el piso está libre: la línea llega a p con un
+// tramo corto en ángulo recto en vez de torcer el tramo. Si no, null.
+function puntaRecta(nav, A, B, p) {
+  if (!B) return null
+  const ux = B[0] - A[0], uy = B[1] - A[1], L2 = ux * ux + uy * uy
+  if (L2 < 1e-9) return null
+  const t = ((p[0] - A[0]) * ux + (p[1] - A[1]) * uy) / L2
+  const P = [A[0] + ux * t, A[1] + uy * t]
+  if (t > 0.9 || Math.abs(t) * Math.sqrt(L2) > 0.6 || Math.hypot(p[0] - P[0], p[1] - P[1]) > 0.6) return null
+  const cx = Math.round((P[0] - nav.x0) / nav.res), cy = Math.round((P[1] - nav.y0) / nav.res)
+  if (cx < 0 || cy < 0 || cx >= nav.w || cy >= nav.h || !nav.celdas[cy * nav.w + cx]) return null
+  return sinMuro(nav, P, p) && sinMuro(nav, p, P) ? P : null
 }
 
 // ¿el tramo recto a→b (en metros) no pisa muros? Los últimos 30 cm no cuentan: el punto puede estar en el borde del
@@ -234,31 +317,9 @@ export function buscarRuta(d, desde, hasta, ids = [], opts = {}) {
 
   // holgura (m) de una celda; sin dMuro (datos viejos) no se exige
   const holgura = (j) => (dMuro ? dMuro[j] / 100 : Infinity)
-  const libreEn = (j) => pasa(j) || meta(j)
-  // ¿el tramo recto a→b (en celdas, con decimales) es caminable con al menos `req` metros de holgura? Se revisa cada
-  // medio lado de celda y las celdas vecinas del punto (piso y techo): así la línea no pasa entre dos esquinas de
-  // muro en diagonal. maxRed: sin alejarse de la red de pasillos más que esas celdas.
-  const tramoLibre = (a, b, req, maxRed = 255) => {
-    const dRed = nav.dRed
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1])
-    const n = Math.max(1, Math.ceil(L * 2))
-    for (let k = 0; k <= n; k++) {
-      const u = a[0] + ((b[0] - a[0]) * k) / n, v = a[1] + ((b[1] - a[1]) * k) / n
-      const xs = [Math.floor(u), Math.ceil(u)], ys = [Math.floor(v), Math.ceil(v)]
-      for (const x of xs) for (const y of ys) {
-        if (x < 0 || y < 0 || x >= w || y >= h) return false
-        if (!celdas[y * w + x]) return false
-      }
-      const x = Math.round(u), y = Math.round(v), j = y * w + x
-      const r = typeof req === 'function' ? req(k / n) : req
-      if (!libreEn(j) || holgura(j) < r - 1e-6 || (dRed && dRed[j] > maxRed)) return false
-    }
-    return true
-  }
 
-  // 1) estirado: solo quedan los vértices donde la línea deja de ser recta. Un atajo vale si en cada punto conserva la
-  // holgura del camino de la rejilla en ese lugar (salvo la tolerancia, ver holguraPedida): el camino de la rejilla va
-  // por el eje de los pasillos, y la línea recta queda en el eje; en una puerta cruza por su centro.
+  // holgura pedida en cada punto del camino: la del camino de la rejilla en ese lugar (la menor de las celdas vecinas
+  // del camino), salvo la tolerancia (ver holguraPedida). El camino de la rejilla va por el eje de los pasillos
   const hc = camino.map(([x, y]) => holgura(y * w + x))
   const VENT = 3   // celdas del camino a cada lado que cuentan para la holgura local
   const hl = new Float64Array(camino.length)
@@ -267,96 +328,145 @@ export function buscarRuta(d, desde, hasta, ids = [], opts = {}) {
     for (let i = Math.max(0, q - VENT); i <= Math.min(camino.length - 1, q + VENT); i++) m = Math.min(m, hc[i])
     hl[q] = holguraPedida(m)
   }
-  // la línea no se aleja de la red de pasillos más que sus extremos (y al menos el pasillo de la red): sigue los
-  // pasillos en vez de cortar los halls en diagonal
-  const dRedDe = (q) => (nav.dRed ? nav.dRed[camino[q][1] * w + camino[q][0]] : 0)
-  const recto = (a, b) => tramoLibre(camino[a], camino[b], (t) => hl[Math.round(a + t * (b - a))],
-    nav.dRed ? Math.max(RADIO_RED + 2, dRedDe(a), dRedDe(b)) + 1 : 255)
-  const idx = [0]
-  for (let k = 0; k < camino.length - 1;) {
-    let j = camino.length - 1
-    while (j > k + 1 && !recto(k, j)) j--
-    idx.push(j)
-    k = j
-  }
-  // esquinas que casi no giran (menos de GIRO_MIN) o muy juntas (menos de 0,6 m): se quitan si la línea sin ellas sigue
-  // valiendo (recto). Una onda chica en un pasillo recto se vuelve una sola línea.
-  const GIRO_MIN = 15
-  const limpio = [idx[0]]
-  for (let i = 1; i < idx.length - 1; i++) {
-    const A = camino[limpio[limpio.length - 1]], V = camino[idx[i]], B = camino[idx[i + 1]]
-    let quitar = Math.hypot(V[0] - A[0], V[1] - A[1]) * res < 0.6
-    if (!quitar) {
-      const a1 = Math.atan2(V[1] - A[1], V[0] - A[0]), a2 = Math.atan2(B[1] - V[1], B[0] - V[0])
-      let da = Math.abs(((a2 - a1) * 180) / Math.PI) % 360
-      if (da > 180) da = 360 - da
-      quitar = da < GIRO_MIN
-    }
-    if (!(quitar && recto(limpio[limpio.length - 1], idx[i + 1]))) limpio.push(idx[i])
-  }
-  limpio.push(idx[idx.length - 1])
-  // holgura de cada tramo para las curvas: la menor pedida en el tramo
-  const reqEsq = []
-  for (let i = 1; i < limpio.length; i++) {
-    let m = Infinity
-    for (let q = limpio[i - 1]; q <= limpio[i]; q++) m = Math.min(m, hl[q])
-    reqEsq.push(limpio[i] === limpio[i - 1] + 1 ? 0 : m)
-  }
-  const aMetros = ([x, y]) => [nav.x0 + x * res, nav.y0 + y * res]
-  const aCelda = (p) => [(p[0] - nav.x0) / res, (p[1] - nav.y0) / res]
-  const esquinas = limpio.map((q) => aMetros(camino[q]))
-  // giro limpio: un giro partido en dos esquinas cercanas (B y C, a menos de 4 m) se vuelve uno solo donde se cruzan
-  // las rectas A→B y C→D, si esa esquina queda en el paso con la holgura del tramo B→C. Así se dobla en el centro del
-  // cruce de dos pasillos en vez de cortarlo en diagonal.
-  for (let i = 1; i + 2 < esquinas.length; i++) {
-    const A = esquinas[i - 1], B = esquinas[i], C = esquinas[i + 1], D = esquinas[i + 2]
-    if (Math.hypot(C[0] - B[0], C[1] - B[1]) > 4) continue
-    const ux = B[0] - A[0], uy = B[1] - A[1], vx = D[0] - C[0], vy = D[1] - C[1]
-    const den = ux * vy - uy * vx
-    if (Math.abs(den) < 1e-9 * Math.hypot(ux, uy) * Math.hypot(vx, vy) || Math.abs(den) < 1e-9) continue
-    const s = ((C[0] - A[0]) * vy - (C[1] - A[1]) * vx) / den
-    const t = ((C[0] - A[0]) * uy - (C[1] - A[1]) * ux) / den
-    if (s < 1 || t > 0) continue   // la esquina nueva va después de B sobre A→B y antes de C sobre C→D
-    const X = [A[0] + ux * s, A[1] + uy * s]
-    if (Math.hypot(X[0] - B[0], X[1] - B[1]) > 3 || Math.hypot(X[0] - C[0], X[1] - C[1]) > 3) continue
-    let r = Infinity
-    for (let q = limpio[i]; q <= limpio[i + 1]; q++) r = Math.min(r, hl[q])
-    if (!tramoLibre(aCelda(B), aCelda(X), r) || !tramoLibre(aCelda(X), aCelda(C), r)) continue
-    esquinas.splice(i, 2, X)
-    limpio.splice(i, 2, limpio[i])
-    reqEsq.splice(i, 1)
-    reqEsq[i - 1] = Math.min(reqEsq[i - 1], r); reqEsq[i] = Math.min(reqEsq[i], r)
-  }
-  // la línea empieza en el origen: si la rejilla arrancó lejos de él (en la puerta o en la celda libre más cercana), se
-  // agrega ese tramo corto en vez de mover la primera esquina, que llevaba la línea recta a través de los muros. Si
-  // ese tramo atravesaría un muro (punto de acceso en un rincón del cuarto o sobre el mostrador), la línea empieza en
-  // la puerta o en el piso libre junto al punto
-  const [ex, ey] = esquinas[0]
-  if (porPuertas || Math.hypot(ex - desde[0], ey - desde[1]) > 0.3) {
-    if (sinMuro(nav, esquinas[0], desde)) { esquinas.unshift([desde[0], desde[1]]); reqEsq.unshift(0) }
-  } else esquinas[0] = [desde[0], desde[1]]
-  // el destino suelto (un lugar, una ventanilla) se une con un tramo recto solo si no atraviesa un muro: un punto
-  // marcado sobre el mostrador o la pared queda del otro lado, y la ruta termina en el piso frente a él
-  if (!qD) {
-    const u = esquinas[esquinas.length - 1]
-    if (Math.hypot(hasta[0] - u[0], hasta[1] - u[1]) <= 0.3 || sinMuro(nav, u, hasta)) { esquinas.push([hasta[0], hasta[1]]); reqEsq.push(0) }
-  }
 
-  // 2) curvas en los giros: cada punto de la curva, en la franja y con la holgura de los dos tramos que une
-  const enPaso = (p, req = 0) => {
-    const cx = Math.round((p[0] - nav.x0) / res), cy = Math.round((p[1] - nav.y0) / res)
-    if (cx < 0 || cy < 0 || cx >= w || cy >= h) return false
-    const j = cy * w + cx
-    return libreEn(j) && holgura(j) >= req - 1e-6
+  // 1) franja: celdas a menos de ANCHO_FRANJA pasos del camino, con la holgura pedida en el punto del camino del que
+  // se llega (en una puerta, la de la puerta). Las celdas del cuarto de destino solo valen si son la última del camino:
+  // la línea no corta por dentro del destino.
+  const idx = trabajo(nav).idx
+  const celdasF = [], distF = [], srcF = []
+  const ultima = camino[camino.length - 1][1] * w + camino[camino.length - 1][0]
+  const valeEn = (j) => pasa(j) || j === ultima
+  for (let q = 0; q < camino.length; q++) {
+    const j = camino[q][1] * w + camino[q][0]
+    if (idx[j] === -1) { idx[j] = celdasF.length; celdasF.push(j); distF.push(0); srcF.push(q) }
   }
-  const pts = redondear(esquinas, enPaso, reqEsq)
+  for (let k = 0; k < celdasF.length; k++) {
+    const i = celdasF[k], dd = distF[k]
+    if (dd >= ANCHO_FRANJA) continue
+    const x = i % w, y = (i / w) | 0
+    for (const [ddx, ddy] of DIRS) {
+      const nx = x + ddx, ny = y + ddy
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+      const j = ny * w + nx
+      if (idx[j] !== -1 || !valeEn(j)) continue
+      idx[j] = celdasF.length; celdasF.push(j); distF.push(dd + 1); srcF.push(srcF[k])
+    }
+  }
+  const nF = celdasF.length
+  const permitida = new Uint8Array(nF)
+  for (let k = 0; k < nF; k++) permitida[k] = distF[k] === 0 || holgura(celdasF[k]) >= hl[srcF[k]] - 1e-6 ? 1 : 0
+
+  // 2) búsqueda con giros: estado = (celda de la franja, dirección de llegada). Cada paso cuesta lo mismo que en la
+  // primera búsqueda y cada giro suma GIRO_FIJO más GIRO_45 por cada 45° (un giro de 90° cuesta menos que dos de 45°
+  // seguidos: las esquinas quedan en ángulo recto y no recortadas). Vecinos, costo y distancia a la meta de cada celda
+  // de la franja se calculan una sola vez
+  const vec = new Int32Array(nF * 8).fill(-1)
+  const costoF = new Float32Array(nF), hF = new Float32Array(nF)
+  const fx = ultima % w, fy = (ultima / w) | 0
+  for (let k = 0; k < nF; k++) {
+    const i = celdasF[k], x = i % w, y = (i / w) | 0
+    costoF[k] = porPared(nav, i) * (vereda && vereda[i] ? COSTO_VEREDA : enRed(nav, i) || meta(i) ? 1 : COSTO_FRANJA)
+    const ax = Math.abs(x - fx), ay = Math.abs(y - fy)
+    hF[k] = Math.max(ax, ay) + 0.4142 * Math.min(ax, ay)
+    for (let nd = 0; nd < 8; nd++) {
+      const ddx = DIRS[nd][0], ddy = DIRS[nd][1]
+      const nx = x + ddx, ny = y + ddy
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+      const kj = idx[ny * w + nx]
+      if (kj === -1 || !permitida[kj]) continue
+      if (ddx && ddy && (!celdas[y * w + nx] || !celdas[ny * w + x])) continue
+      vec[k * 8 + nd] = kj
+    }
+  }
+  const PASO = DIRS.map((d) => d[2])
+  const NE = nF * 9   // dirección 8: el inicio, sin dirección
+  const gE = new Float32Array(NE).fill(Infinity)
+  const deE = new Int32Array(NE).fill(-1)
+  const cerradoE = new Uint8Array(NE)
+  const kIni = idx[camino[0][1] * w + camino[0][0]]
+  const kFin = idx[ultima]
+  const mo = new Monticulo()
+  gE[kIni * 9 + 8] = 0
+  mo.push(kIni * 9 + 8, hF[kIni])
+  let finE = -1
+  while (mo.size) {
+    const e = mo.pop()
+    if (cerradoE[e]) continue
+    cerradoE[e] = 1
+    const k = (e / 9) | 0, dir = e - k * 9
+    if (k === kFin) { finE = e; break }
+    const ge = gE[e]
+    for (let nd = 0; nd < 8; nd++) {
+      const kj = vec[k * 8 + nd]
+      if (kj === -1) continue
+      let giro = 0
+      if (dir !== 8) { const g = nd > dir ? nd - dir : dir - nd; giro = g > 4 ? 8 - g : g }
+      if (giro > 2) continue   // nada de vueltas cerradas (más de 90°) dentro de la línea
+      const ej = kj * 9 + nd
+      if (cerradoE[ej]) continue
+      const ng = ge + PASO[nd] * costoF[kj] + (giro ? GIRO_FIJO + GIRO_45 * giro : 0)
+      if (ng < gE[ej]) { gE[ej] = ng; deE[ej] = e; mo.push(ej, ng + hF[kj]) }
+    }
+  }
+  // camino ortogonal (o el de la rejilla, si la búsqueda no llega: no debería pasar, el camino entero está en la franja)
+  let celdasO
+  if (finE !== -1) {
+    celdasO = []
+    for (let e = finE; e !== -1; e = deE[e]) celdasO.push(celdasF[(e / 9) | 0])
+    celdasO.reverse()
+  } else celdasO = camino.map(([x, y]) => y * w + x)
+  for (const j of celdasF) idx[j] = -1
+  // vértices: donde cambia la dirección
+  const aMetros = (j) => [nav.x0 + (j % w) * res, nav.y0 + ((j / w) | 0) * res]
+  const esquinas = [aMetros(celdasO[0])]
+  for (let q = 1; q < celdasO.length - 1; q++) {
+    const a = celdasO[q - 1], b = celdasO[q], c = celdasO[q + 1]
+    if (b - a !== c - b) esquinas.push(aMetros(b))
+  }
+  if (celdasO.length > 1) esquinas.push(aMetros(celdasO[celdasO.length - 1]))
+  if (dMuro) centrarTramos(nav, esquinas, (j) => pasa(j) || meta(j))
+
+  // la línea empieza en el origen: si la rejilla arrancó lejos de él (en la puerta o en la celda libre más cercana), se
+  // agrega ese tramo (en ángulo, ver unirOrto) en vez de mover la primera esquina, que torcía el primer tramo. Si ese
+  // tramo atravesaría un muro (punto de acceso en un rincón del cuarto o sobre el mostrador), la línea empieza en la
+  // puerta o en el piso libre junto al punto
+  // Si el punto queda a un paso del primer tramo, ese tramo se alarga o acorta hasta quedar frente al punto y se entra
+  // en ángulo recto (ver puntaRecta).
+  const [ex, ey] = esquinas[0]
+  const dIni = Math.hypot(ex - desde[0], ey - desde[1])
+  if (dIni > 0.01) {
+    const P = puntaRecta(nav, esquinas[0], esquinas[1], desde)
+    if (P) {
+      esquinas[0] = P
+      if (Math.hypot(P[0] - desde[0], P[1] - desde[1]) > 0.01) esquinas.unshift([desde[0], desde[1]])
+    } else if (dIni <= 0.3 || sinMuro(nav, esquinas[0], desde)) {
+      const ida = unirOrto(nav, desde, esquinas[0])
+      esquinas.unshift([desde[0], desde[1]], ...ida.slice(0, -1))
+    }
+  }
+  // el destino suelto (un lugar, una ventanilla) se une solo si no atraviesa un muro: un punto marcado sobre el
+  // mostrador o la pared queda del otro lado, y la ruta termina en el piso frente a él
+  if (!qD) {
+    const n = esquinas.length
+    const u = esquinas[n - 1]
+    const dFin = Math.hypot(hasta[0] - u[0], hasta[1] - u[1])
+    if (dFin > 0.01) {
+      const P = puntaRecta(nav, esquinas[n - 1], esquinas[n - 2], hasta)
+      if (P) {
+        esquinas[n - 1] = P
+        if (Math.hypot(P[0] - hasta[0], P[1] - hasta[1]) > 0.01) esquinas.push([hasta[0], hasta[1]])
+      } else if (dFin <= 0.3 || sinMuro(nav, u, hasta)) esquinas.push(...unirOrto(nav, u, [hasta[0], hasta[1]]))
+    }
+  }
+  // sin curvas: la línea dibujada es la de las esquinas
+  const pts = esquinas.map((p) => [p[0], p[1]])
 
   let metros = 0
   for (let i = 1; i < pts.length; i++) metros += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
   return { pts, esquinas, metros }
 }
 
-// indicaciones paso a paso: giros reales (sobre la línea estirada, no sobre el suavizado) y ambientes por donde se pasa
+// indicaciones paso a paso: giros reales (sobre las esquinas de la línea) y ambientes por donde se pasa
 export function indicaciones(d, ruta, origen, destino) {
   const P = ruta.esquinas || ruta.pts
   // cada paso lleva «en»: metros desde el inicio del tramo hasta donde ocurre (el giro o la llegada); con eso la
