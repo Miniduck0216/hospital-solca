@@ -67,7 +67,7 @@ test('anchoLocal: en el Pasillo Central (unos 4,5 m de ancho) el medio ancho es 
   assert.ok(n.pesoPared[eje] < 1.01 && n.pesoPared[cerca] > 1.5)
 })
 
-test('Hall Puerta 1 · Información → Cirugía Laparoscópica: por la mitad del Pasillo Central, recta y con un giro limpio', () => {
+test('Hall Puerta 1 → Cirugía Laparoscópica: por la mitad del Pasillo Central, recta y con un giro limpio', () => {
   const r = buscarRuta(d, am('PB', 'a5').dest, am('PB', 'a41').dest, ['a5', 'a41'])
   assert.ok(r)
   const n = d.nav

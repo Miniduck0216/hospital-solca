@@ -3468,9 +3468,8 @@
      "personal": false
     },
     "a5": {
-     "nombre": "Hall Puerta 1 · Información",
+     "nombre": "Hall Puerta 1",
      "cat": "circulacion",
-     "icono": "informacion",
      "personal": false
     },
     "a50": {
@@ -3905,6 +3904,15 @@
      "x": 98,
      "y": 78.4,
      "personal": true
+    },
+    {
+     "id": "L-pb-informacion",
+     "nombre": "Información",
+     "cat": "administracion",
+     "icono": "informacion",
+     "x": 59.25,
+     "y": 47.95,
+     "personal": false
     },
     {
      "id": "L-pb-lab-coagulacion",
