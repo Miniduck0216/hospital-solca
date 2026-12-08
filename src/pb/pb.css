@@ -495,6 +495,8 @@ body { background: #E9EDF1; }
 @keyframes goo-brota { from { opacity: 0; transform: translateY(-22px) scale(.6); filter: blur(8px); } 60% { filter: blur(0); } }
 .goo-buscador.brota:not(.sin-goo) .pb-lista { filter: url(#pb-goo); }
 .goo-buscador .pb-lista button { transition: background .4s; }
+/* las filas que brotan (corridas y escaladas) no deben abrir una barra horizontal; la vertical sigue */
+.goo-buscador .pb-lista { overflow-x: hidden; overflow-y: auto; }
 .goo-buscador.brota:not(.sin-goo) .pb-lista button { background: #E9EEFE; }
 /* sin filtro: sin desenfoque y más corto */
 .sin-goo .goo-pildora::before { animation-duration: .3s; animation-timing-function: ease-out; }
