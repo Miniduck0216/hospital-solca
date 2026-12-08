@@ -83,6 +83,8 @@ AJUSTES = {
         ('Oficina', (133.17, 58.91), {'nombre': 'Oficina 7 · Subsuelo'}),
     ],
     'PB': [
+        # el hall de la Puerta 1 es solo el hall: «Información» es el escritorio curvo de su lado noreste (LUGARES)
+        ('Hall Puerta 1 · Información', (53.86, 46.71), {'nombre': 'Hall Puerta 1'}),
         ('Vestíbulo de Ductos', (78.8, 46.0), 'personal'),
         ('Punciones', (95.2, 89.9), 'personal'),
         ('Seleccion Donantes', (105.7, 99.5), 'personal'),
@@ -467,6 +469,9 @@ LUGARES = {
         # imagen: el comando entre las salas 1 y 2; quimioterapia: el mostrador de información
         ('L-pb-imagen-comando', 'Comando', 'apoyo', (98.0, 78.4), True),
         ('L-pb-quimio-informacion', 'Información · Secretaría', 'otro', (84.9, 24.8)),
+        # hall de la Puerta 1: el escritorio curvo de Información (mueble de 57,6 a 62,3 · 46,7 a 52,7). El punto queda
+        # frente al escritorio, del lado del hall (el público), a medio metro del mueble: la ruta llega ahí y no lo cruza
+        ('L-pb-informacion', 'Información', 'administracion', (59.25, 47.95)),
         # laboratorio clínico: secciones y tomas de muestras
         ('L-pb-lab-rutina', 'Análisis Rutina', 'apoyo', (87.9, 6.6), True),
         ('L-pb-lab-hematologia', 'Hematología', 'apoyo', (90.7, 6.96), True),

@@ -132,7 +132,7 @@ test('destinoMasCercano: cuenta el cambio de piso (un candidato arriba, aunque e
 // destinos de «Ruta a Cajas» del tótem: los candidatos de caja que OM3 manda en ?destinos= (sede 1). Cajas 2 · Planta
 // Baja (a374) no tiene punto de llegada en el plano y no entra en la elección.
 const CAJAS = ['a19', 'a345', 'a6', 'a61']
-const ORIGENES_TOTEM = [['entrada-puerta-1', P1.punto], ['a5', amb('a5').dest]]   // Puerta 1 y Hall Puerta 1 · Información
+const ORIGENES_TOTEM = [['entrada-puerta-1', P1.punto], ['a5', amb('a5').dest]]   // Puerta 1 y Hall Puerta 1
 
 test('Ruta a Cajas desde el tótem: cada candidato y el más cercano van por el centro, sin cruzar muros', () => {
   for (const [oid, o] of ORIGENES_TOTEM) {
@@ -151,7 +151,7 @@ test('Ruta a Cajas desde el tótem: cada candidato y el más cercano van por el 
   }
 })
 
-test('Hall Puerta 1 · Información → Hall de Cajas: sigue el centro del hall y entra por el medio del vano', () => {
+test('Hall Puerta 1 → Hall de Cajas: sigue el centro del hall y entra por el medio del vano', () => {
   const r = buscarRuta(d, amb('a5').dest, amb('a6').dest, ['a5', 'a6'])
   assert.ok(r.metros < 10, `${r.metros.toFixed(1)} m`)
   assert.ok(holguraMuros(d, r.pts).minima >= 0.6)

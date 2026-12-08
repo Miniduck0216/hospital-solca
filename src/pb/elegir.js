@@ -47,6 +47,24 @@ export function pinDe(lugar, texto = 'Tótem') {
 // los de otros pisos llevan el piso adelante (P1:a12). Es el mismo id que acepta ?origen= y el mensaje mapa-ir.
 export const idGlobal = (piso, id) => (piso === 'PB' ? id : `${piso}:${id}`)
 
+// ids viejos que, como destino, ahora son otro lugar. El hall de la Puerta 1 (a5) se llamaba «Hall Puerta 1 ·
+// Información» y los enlaces, QR y destinos del tótem que mandan ahí buscan Información: van al escritorio
+// (L-pb-informacion), si la configuración lo trae. Como origen (?origen=a5, el tótem en el hall) a5 sigue siendo el hall.
+export const ALIAS_DESTINO = { a5: 'L-pb-informacion' }
+
+/**
+ * Lugar de un id pedido como destino (?destino=, ?destinos=, mapa-ir): «PB:a12» vale como «a12» y los ids de
+ * ALIAS_DESTINO van a su lugar nuevo cuando existe. null si no hay lugar con ese id.
+ * @param {Record<string, object>} porId lugares por id global
+ * @param {string} id
+ */
+export function lugarDestino(porId, id) {
+  if (typeof id !== 'string' || !id) return null
+  const k = id.replace(/^PB:/, '')
+  const alias = ALIAS_DESTINO[k]
+  return (alias && porId[alias]) || porId[id] || porId[k] || null
+}
+
 /**
  * Ambientes con nombre que no son destino (salas de espera, pasillos u oficinas sin punto de llegada) pero sí pueden
  * ser el lugar de un tótem. OM3 deja elegirlos como ubicación; sin esta lista, el mapa no los encontraba y la ruta
