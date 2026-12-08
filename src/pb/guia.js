@@ -7,6 +7,9 @@ import { CATS, plano } from './datos.js'
 export const ORDEN_CATS = ['consulta', 'administracion', 'farmacia', 'espera', 'banos', 'ascensores', 'escaleras', 'apoyo', 'circulacion', 'otro', 'entrada']
 const nombreCat = (c) => (c === 'entrada' ? 'Entradas y salidas' : c === 'ascensores' ? 'Ascensores' : CATS[c]?.nombre || 'Otros')
 
+// orden alfabético en español con números naturales; un solo comparador (localeCompare con idioma arma uno por llamada)
+const ORDEN_ES = new Intl.Collator('es', { numeric: true }).compare
+
 const rango = (n = 0) => (n >= 0 ? n : 100 - n)
 
 /**
@@ -52,7 +55,7 @@ export function agruparGuia(lugares, pisos = []) {
       }
       const grupos = [...porCat.entries()]
         .sort(([a], [b]) => (ORDEN_CATS.indexOf(a) + 1 || 99) - (ORDEN_CATS.indexOf(b) + 1 || 99))
-        .map(([cat, xs]) => ({ cat, nombre: nombreCat(cat), lugares: xs.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true })) }))
+        .map(([cat, xs]) => ({ cat, nombre: nombreCat(cat), lugares: xs.sort((a, b) => ORDEN_ES(a.nombre, b.nombre)) }))
       const p = pisos.find((x) => x.id === piso)
       return { piso, nombre: p?.nombre || ls[0]?.pisoNombre || piso, corto: p?.corto || piso, grupos }
     })

@@ -1,32 +1,38 @@
 // Piezas de la interfaz inspiradas en VengeanceUI (vengenceui.com), reescritas sin Tailwind ni framer-motion:
-// - BarraFoco: la "Spotlight Navbar": una luz sigue al cursor sobre las categorías y un brillo marca la activa.
+// - BarraFoco: la "Spotlight Navbar": una luz azul sigue al cursor sobre las categorías y un foco azul se desliza a la activa.
 // - Dock: el "Glass Dock": barra de vidrio con íconos que crecen al pasar y una etiqueta que se desliza al ícono.
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Icono } from '../ui/mapa2d/Iconos.jsx'
 import { REDUCIR } from './rendimiento.js'
 
 export function BarraFoco({ items, activo = null, onElegir }) {
   const nav = useRef(null)
   const fila = useRef(null)
+  const foco = useRef(null)
+  const previo = useRef(null)
   const [luz, setLuz] = useState(false)
 
-  // el brillo inferior se queda en la categoría activa (o se apaga si no hay ninguna)
-  useEffect(() => {
-    const n = nav.current, f = fila.current
-    if (!n || !f) return
-    const ubicar = () => {
-      const b = activo ? f.querySelector(`[data-id="${activo}"]`) : null
-      if (!b) { n.style.setProperty('--amb-o', '0'); return }
-      const rn = n.getBoundingClientRect(), rb = b.getBoundingClientRect()
-      n.style.setProperty('--amb-x', `${rb.left - rn.left + rb.width / 2}px`)
-      n.style.setProperty('--amb-o', '1')
-    }
-    // la categoría activa se desliza a la vista si quedó cortada
+  // el foco azul se desliza a la categoría activa (va dentro de la fila: se desplaza con ella). Se anima solo con
+  // transform (FLIP): toma de golpe el ancho nuevo, arranca encogido o estirado donde estaba y vuelve a escala 1 en su
+  // lugar. Si antes no había ninguna, aparece en su sitio sin viajar; sin categoría, se apaga
+  useLayoutEffect(() => {
+    const f = fila.current, p = foco.current
+    if (!f || !p) return
     const b = activo ? f.querySelector(`[data-id="${activo}"]`) : null
-    if (b) f.scrollTo({ left: Math.max(0, b.offsetLeft - (f.clientWidth - b.offsetWidth) / 2), behavior: REDUCIR ? 'auto' : 'smooth' })
-    ubicar()
-    f.addEventListener('scroll', ubicar, { passive: true })
-    return () => f.removeEventListener('scroll', ubicar)
+    if (!b) { p.style.opacity = '0'; previo.current = null; return }
+    const x = b.offsetLeft, w = b.offsetWidth
+    const antes = previo.current
+    p.classList.add('quieto')
+    if (antes) p.style.transform = `translateX(${antes.x}px) scaleX(${antes.w / w})`
+    else p.style.transform = `translateX(${x}px)`
+    p.style.width = `${w}px`
+    p.style.opacity = '1'
+    void p.offsetWidth
+    p.classList.remove('quieto')
+    p.style.transform = `translateX(${x}px)`
+    previo.current = { x, w }
+    // la categoría activa se desliza a la vista si quedó cortada
+    f.scrollTo({ left: Math.max(0, b.offsetLeft - (f.clientWidth - b.offsetWidth) / 2), behavior: REDUCIR ? 'auto' : 'smooth' })
   }, [activo])
 
   const mover = (e) => {
@@ -37,8 +43,9 @@ export function BarraFoco({ items, activo = null, onElegir }) {
   return (
     <nav ref={nav} className={`foco-nav${luz ? ' luz' : ''}`} aria-label="Categorías" onPointerMove={mover} onPointerEnter={() => setLuz(true)} onPointerLeave={() => setLuz(false)}>
       <div ref={fila} className="foco-fila">
+        <span ref={foco} className="foco-sel" aria-hidden="true" />
         {items.map((c) => (
-          <button key={c.id} data-id={c.id} className={`foco-item${activo === c.id ? ' on' : ''}`} onClick={() => onElegir(c)}>
+          <button key={c.id} data-id={c.id} className={`foco-item${activo === c.id ? ' on' : ''}`} aria-pressed={activo === c.id} onClick={() => onElegir(c)}>
             <span className="foco-ic" style={{ '--c': c.color }}><Icono nombre={c.icono} size={14} color="#fff" grosor={2.2} /></span>
             {c.nombre}
           </button>
