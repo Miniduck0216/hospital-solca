@@ -411,8 +411,14 @@ PASOS = {
            [[163.4, 102.8], [165.1, 101.0]],     # clínica de heridas: puerta del pasillo junto a la fachada (frente a Triaje)
            [[146.5, 37.0], [146.5, 35.5]],      # comedor de medicina nuclear: entrada desde la estación (vano de 0,6 m)
            [[129.8, 67.6], [129.8, 68.6]]],   # estación del personal: puerta en su lado norte, hacia la recuperación
-    'P1': [[[28.95, 83.6], [29.85, 83.6]]],   # puerta del baño de hombres del bloque de servicio
+    'P1': [[[28.95, 83.6], [29.85, 83.6]],    # puerta del baño de hombres del bloque de servicio
+           [[77.7, 51.3], [77.7, 49.8]]],     # ascensores: paso de a72 a a71 (a71 ya no abre al pasillo, ver CERRAR)
     'P3': [[[74.3, 87.33], [75.5, 87.33]]],      # vano entre el filtro de pacientes y los baños de Trasplantes
+}
+
+# pasos cerrados (aberturas que la ruta no debe usar): muro de 15 cm sobre la línea
+CERRAR = {
+    'P1': [[[77.0, 48.5], [77.0, 50.0]]],   # puerta de emergencia frente al ascensor a71: la zona se entra por la puerta de la escalera
 }
 
 LUGARES = {
@@ -720,6 +726,7 @@ def main():
         cfg['lugares'] = lug
         cfg['pasos'] = [{'tipo': 'abrir', 'puntos': pp} for pp in PASOS.get(piso, [])]
         cfg['pasos'] += [{'tipo': 'linea', 'puntos': pp} for pp in LINEAS.get(piso, [])]
+        cfg['pasos'] += [{'tipo': 'cerrar', 'puntos': pp} for pp in CERRAR.get(piso, [])]
         nuevos = {z['nombre']: z for z in LETREROS.get(piso, [])}
         cfg['letreros'] = [nuevos.pop(l['nombre'], l) for l in (cfg.get('letreros') or [])] + list(nuevos.values())
         # puertas que se abren solas por nombre: el cuarto renombrado conserva la regla
