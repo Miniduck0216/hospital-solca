@@ -443,25 +443,27 @@ body { background: #E9EDF1; }
   .pb-app.solo-ver .dock-tip { display: none; }
 }
 
-/* Botón con brillo (animación de VengeanceUI «animated-button», en CSS): un reflejo cruza el texto y el borde
-   cada 2 s; al pasar el cursor crece un poco y al tocarlo se achica. Conserva los colores del botón. */
-@property --brillo-x { syntax: '<percentage>'; inherits: true; initial-value: 100%; }
-.boton-brillo { position: relative; overflow: hidden; --brillo: rgba(255, 255, 255, 0.8); transition: transform 0.15s ease; }
+/* Botón con brillo (animación de VengeanceUI «animated-button», en CSS): un reflejo barre el botón entero (fondo,
+   texto e ícono) y el borde cada 2 s; al pasar el cursor crece un poco y al tocarlo se achica. Conserva los colores
+   del botón. Solo se animan transform y opacity, que no fuerzan a recalcular la página: va fluido en el tótem.
+   --brillo-barrido: color del reflejo (en botones blancos conviene uno de color). */
+.boton-brillo { position: relative; overflow: hidden; isolation: isolate; --brillo: rgba(255, 255, 255, 0.8); --brillo-barrido: rgba(255, 255, 255, 0.45); transition: transform 0.15s ease; }
 .boton-brillo:hover { transform: scale(1.01); }
 .boton-brillo:active { transform: scale(0.97); }
-.boton-brillo-texto {
-  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: inherit;
-  -webkit-mask-image: linear-gradient(-75deg, #fff calc(var(--brillo-x) + 20%), transparent calc(var(--brillo-x) + 30%), #fff calc(var(--brillo-x) + 100%));
-  mask-image: linear-gradient(-75deg, #fff calc(var(--brillo-x) + 20%), transparent calc(var(--brillo-x) + 30%), #fff calc(var(--brillo-x) + 100%));
-  animation: brillo-texto 2s linear infinite;
+.boton-brillo-texto { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: inherit; }
+.boton-brillo::before {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(-75deg, transparent 35%, var(--brillo-barrido) 50%, transparent 65%);
+  transform: translateX(-100%); will-change: transform;
+  animation: brillo-barrido 2s linear infinite;
 }
 .boton-brillo::after {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none;
+  content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; padding: 2px; pointer-events: none;
   background: linear-gradient(-75deg, transparent 30%, var(--brillo) 50%, transparent 70%); background-size: 200% 100%;
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0);
   animation: brillo-borde 2s linear infinite;
 }
-@keyframes brillo-texto { 0% { --brillo-x: 100%; } 50%, 100% { --brillo-x: -100%; } }
+@keyframes brillo-barrido { 0% { transform: translateX(-100%); } 50%, 100% { transform: translateX(100%); } }
 @keyframes brillo-borde { 0% { background-position: 100% 0; opacity: 0; } 25% { opacity: 1; } 50% { background-position: 0% 0; opacity: 0; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .boton-brillo-texto, .boton-brillo::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .boton-brillo::before, .boton-brillo::after { animation: none; opacity: 0; } }
