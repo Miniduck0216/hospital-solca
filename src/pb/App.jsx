@@ -20,6 +20,7 @@ import { LIGERO, REDUCIR, enReposo } from './rendimiento.js'
 import { CambioPiso } from './CambioPiso.jsx'
 import { Icono, Insignia } from '../ui/mapa2d/Iconos.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
+import { TapReveal } from './TapReveal.jsx'
 import { idGlobal, idValido, leerModo, mensajeDestino, mensajeElegido, origenesSinDestino, pinDe, pisoDeId } from './elegir.js'
 
 const Vista3D = lazy(() => import('./Vista3D.jsx').then((m) => ({ default: m.Vista3D })))
@@ -260,7 +261,7 @@ function QR({ lugar, hospital, onCerrar }) {
         <small>Usted está aquí</small>
         <h3>{lugar.nombre}</h3>
         <p>{lugar.pisoNombre || 'Planta baja'} · {hospital}</p>
-        <div className="qr-img" dangerouslySetInnerHTML={{ __html: svg }} />
+        <TapReveal><div className="qr-img" dangerouslySetInnerHTML={{ __html: svg }} /></TapReveal>
         <p className="qr-nota">Escanea para ver cómo llegar a cualquier servicio desde este punto.</p>
         <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Enlace" />
         <div className="ficha-btns">
@@ -1093,8 +1094,8 @@ export default function App() {
                     ])}
                   </ol>}
                   <div className="acciones">
-                    <button className="btn-negro btn-recorrer" onClick={empezar}>
-                      <Icono nombre="caminar" size={16} color="#fff" />Caminar
+                    <button className="btn-negro btn-recorrer boton-brillo" onClick={empezar}>
+                      <span className="boton-brillo-texto"><Icono nombre="caminar" size={16} color="#fff" />Caminar</span>
                     </button>
                     {!INSERTADO && !EN_MARCO && <button className="btn-claro" onClick={() => setQr(true)}>QR</button>}
                     <button className="btn-claro" onClick={() => setDestino(null)} aria-label="Cerrar ruta">Cerrar</button>

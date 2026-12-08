@@ -180,12 +180,52 @@
 .qr-tarjeta .qr-nota { margin-bottom: 10px; }
 .qr-tarjeta input { width: 100%; box-sizing: border-box; border: 1px solid #DDE3EA; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #5B6B7C; margin-bottom: 12px; }
 .qr-tarjeta .ficha-btns { justify-content: center; }
+/* Código QR tapado por píxeles que se disuelven al tocarlo (src/pb/TapReveal.jsx) */
+.tap-reveal {
+  --tap-1: #F1F4F7; --tap-2: #EAEEF3; --tap-3: #DDE3EA; --tap-destello: #C9D3DF; --tap-barrido: #2F5BEA;
+  position: relative; isolation: isolate; width: fit-content; margin: 14px auto 10px;
+  border: 1px solid #DDE3EA; border-radius: 14px; background: #fff; transition: border-color .2s;
+}
+.tap-reveal[data-state="sealed"] { cursor: pointer; }
+.tap-reveal[data-state="sealed"]:hover { border-color: #C3CDD9; }
+.tap-reveal:focus-visible { outline: 2px solid #2F5BEA; outline-offset: 2px; }
+.tap-reveal-contenido { position: relative; z-index: 1; padding: 8px; }
+.tap-reveal-contenido .qr-img { margin: 0; }
+.tap-reveal-canvas { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; height: 100%; border-radius: 13px; }
+.tap-reveal[data-state="revealed"] .tap-reveal-canvas { pointer-events: none; }
+.tap-reveal-capa { position: absolute; inset: 0; border-radius: 13px; overflow: hidden; z-index: 3; display: grid; place-items: center; padding: 12px; pointer-events: none; transition: opacity .2s; }
+.tap-reveal[data-state="revealed"] .tap-reveal-capa { opacity: 0; }
+.tap-reveal-etiqueta {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 6px 12px; box-sizing: border-box;
+  border: 1px solid #DDE3EA; border-radius: 10px; background: #F7F9FB; box-shadow: 0 0 0 6px #fff;
+  color: #3D4B5C; font-size: 13px; font-weight: 600; line-height: 1.2; text-align: left;
+  transition: color .2s, border-color .2s, transform .2s;
+}
+.tap-reveal-etiqueta svg { flex: none; color: #2F5BEA; }
+.tap-reveal[data-state="sealed"]:hover .tap-reveal-etiqueta { transform: translateY(-1px); border-color: #C3CDD9; color: #14181F; }
+.tap-reveal-ocultar {
+  /* fuera del código, en la esquina, para no tapar el patrón de posición del QR */
+  position: absolute; top: -12px; right: -12px; z-index: 4; display: grid; place-items: center; width: 30px; height: 30px;
+  padding: 0; border: 1px solid #DDE3EA; border-radius: 50%; background: #fff; color: #5B6B7C; cursor: pointer; box-shadow: 0 1px 3px rgba(20, 24, 31, .12);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, visibility .2s, background-color .2s, color .2s;
+}
+.tap-reveal[data-state="revealed"] .tap-reveal-ocultar { opacity: 1; visibility: visible; pointer-events: auto; transition-delay: .3s, .3s, 0s, 0s; }
+.tap-reveal-ocultar:hover { background: #F1F4F7; color: #14181F; }
+.tap-reveal-ocultar:focus-visible { outline: 2px solid #2F5BEA; }
+.ligero .tap-reveal, .ligero .tap-reveal-etiqueta, .ligero .tap-reveal-capa, .ligero .tap-reveal-ocultar { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tap-reveal-capa, .tap-reveal-etiqueta, .tap-reveal-ocultar { transition: none; }
+}
 @media print {
   body * { visibility: hidden; }
   .qr-tarjeta, .qr-tarjeta * { visibility: visible; }
   .qr-tarjeta { position: fixed; left: 50%; top: 18mm; transform: translateX(-50%); box-shadow: none; width: 120mm; }
   .qr-img { width: 90mm; height: 90mm; }
   .qr-tarjeta input, .qr-tarjeta .ficha-btns { display: none; }
+  /* el letrero impreso lleva el código descubierto */
+  .tap-reveal { border: 0; }
+  .tap-reveal-canvas, .tap-reveal-capa, .tap-reveal-ocultar { display: none !important; }
+  .tap-reveal .tap-reveal-contenido { visibility: visible !important; }
 }
 
 .acciones .btn-negro { white-space: nowrap; }

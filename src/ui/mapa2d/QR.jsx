@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { enlaceDe, NOMBRES_PISO } from '../../lib/lugares.js'
+import { TapReveal } from '../../pb/TapReveal.jsx'
 
 // Código QR de un punto de partida (como los letreros "Usted está aquí" de los kioscos)
 export function QR({ lugar, onCerrar }) {
@@ -17,7 +18,7 @@ export function QR({ lugar, onCerrar }) {
         <small>Usted está aquí</small>
         <h3>{lugar.nombre}</h3>
         <p>{NOMBRES_PISO[lugar.piso]} · Hospital SOLCA</p>
-        <div className="qr-img" dangerouslySetInnerHTML={{ __html: svg }} />
+        <TapReveal><div className="qr-img" dangerouslySetInnerHTML={{ __html: svg }} /></TapReveal>
         <p className="qr-nota">Escanea para ver cómo llegar a cualquier servicio desde este punto.</p>
         <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Enlace" />
         <div className="ficha-btns">
