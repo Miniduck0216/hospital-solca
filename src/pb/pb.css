@@ -190,19 +190,30 @@ body { background: #E9EDF1; }
   background: var(--vidrio); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   border: 1px solid var(--vidrio-borde); box-shadow: 0 10px 30px rgba(30, 42, 74, .14), 0 0 0 1px rgba(30, 42, 74, .05);
 }
-.pb-app .barra-buscar { background: rgba(30, 42, 74, .05); }
+/* botón «Guía del hospital»: la píldora azul del Gooey Search; al tocarla se estira y se vuelve el campo de búsqueda */
+.pb-app .barra-buscar { background: #2F5BEA; color: #fff; border-radius: 999px; padding: 0 16px 0 14px; transition: transform .2s cubic-bezier(.34, 1.5, .64, 1), background .15s; }
+.pb-app .barra-buscar:hover { background: #2A52D6; transform: scale(1.02); }
+.pb-app .barra-buscar:active { transform: scale(.97); }
+.pb-app .barra-buscar:focus-visible { outline-color: #14181F; }
 .pb-app .insignia { box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(30, 42, 74, .2); }
 
 /* barra de categorías con foco (Spotlight Navbar) */
 .foco-nav { position: relative; margin-top: 6px; border-radius: 999px; background: rgba(30, 42, 74, .04); overflow: hidden; --amb-o: 0; }
 .foco-fila { position: relative; z-index: 2; display: flex; gap: 2px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
 .foco-fila::-webkit-scrollbar { display: none; }
-.foco-item { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: transparent; border-radius: 999px; padding: 6px 12px 6px 6px; font: 700 .82rem var(--m-fuente); color: #5B6880; cursor: pointer; white-space: nowrap; transition: color .15s, background .15s; }
-.foco-item:hover, .foco-item.on { color: var(--m-tinta); }
-.foco-item.on { background: #fff; box-shadow: 0 1px 4px rgba(30, 42, 74, .12); }
+.foco-item { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: transparent; border-radius: 999px; padding: 6px 12px 6px 6px; font: 700 .82rem var(--m-fuente); color: #5B6880; cursor: pointer; white-space: nowrap; transition: color .15s, background .15s; }
+.foco-item:hover { color: var(--m-tinta); }
+/* la categoría elegida: en azul (el azul del mapa) y con letra blanca; el fondo lo pone el foco que se desliza */
+.foco-item.on { color: #fff; }
+.foco-item.on .foco-ic { box-shadow: 0 0 0 2px rgba(255, 255, 255, .9); }
 .foco-ic { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c); }
-.foco-luz, .foco-amb { display: none !important; }
-.foco-luz { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(120px circle at var(--luz-x) 100%, rgba(76, 111, 255, .16), transparent 55%); }
+/* foco: píldora azul que viaja de una categoría a otra con un pequeño rebote (va dentro de la fila: se desplaza con ella) */
+.foco-sel { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: 0; width: 0; transform-origin: 0 50%; border-radius: 999px; background: #2F5BEA; box-shadow: 0 4px 14px rgba(47, 91, 234, .38); opacity: 0; pointer-events: none; transition: transform .45s cubic-bezier(.34, 1.3, .64, 1), opacity .2s; }
+.foco-sel.quieto { transition: none; }
+.foco-amb { display: none !important; }
+/* luz que sigue al puntero (solo con mouse) */
+.foco-luz { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(120px circle at var(--luz-x) 100%, rgba(47, 91, 234, .16), transparent 55%); }
+@media (hover: none) { .foco-luz { display: none; } }
 .foco-nav.luz .foco-luz { opacity: 1; }
 .foco-amb { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; z-index: 3; pointer-events: none; opacity: var(--amb-o); transition: opacity .3s; background: radial-gradient(60px circle at var(--amb-x) 0%, var(--m-azul), transparent 100%); }
 
@@ -231,7 +242,7 @@ body { background: #E9EDF1; }
 .paso-inicio .pb-paso-i { background: var(--m-azul); }
 .paso-fin .pb-paso-i { background: var(--m-azul); }
 .pb-3d-ctrl { background: var(--vidrio); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-@media (prefers-reduced-motion: reduce) { .dock-btn, .dock-tip, .foco-nav { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dock-btn, .dock-tip, .foco-nav, .foco-sel { transition: none; } }
 @media (max-width: 700px) {
   .dock-btn { width: 36px; height: 36px; }
   .dock-tip { display: none; }
@@ -392,6 +403,9 @@ body { background: #E9EDF1; }
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: #fff !important;
 }
 .ligero .foco-luz, .ligero .foco-amb { display: none; }
+/* tótem: el foco salta rápido y sin sombra */
+.ligero .foco-sel { box-shadow: none; transition: transform .22s ease-out, opacity .12s; }
+.ligero .foco-sel.quieto { transition: none; }
 .ligero .hoja, .ligero .pb-buscador, .ligero .pb-ficha, .ligero .pb-nav { animation: none; }
 /* íconos del mapa: el mapa los mueve en cada cuadro; cada uno en su capa y sin sombras, filtros ni animaciones (si no,
    se repintaban todos en cada cuadro y el recorrido iba a saltos) */
@@ -442,3 +456,62 @@ body { background: #E9EDF1; }
   .pb-app.solo-ver .dock-btn { width: 34px; height: 34px; }
   .pb-app.solo-ver .dock-tip { display: none; }
 }
+
+/* ---------- buscador con efecto «gooey» (Gooey Search de VengeanceUI, en CSS y un filtro SVG, sin framer-motion) ----------
+   Todo se anima con transform y opacity. El pegado (desenfoque + umbral de opacidad) es el filtro #pb-goo: siempre en
+   la cabecera (píldora + burbuja) y en la lista solo mientras brotan los resultados (.brota, un segundo). En el tótem
+   (.ligero), con movimiento reducido o en Safari va .sin-goo: sin filtro ni desenfoque, animación corta */
+.goo-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.goo-cabeza { gap: 4px; }
+.goo-buscador:not(.sin-goo) .goo-cabeza { filter: url(#pb-goo); }
+.goo-pildora { position: relative; isolation: isolate; flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; height: 46px; padding: 0 4px; color: #fff; }
+.goo-pildora::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 999px; background: #2F5BEA; transform-origin: 0 50%; animation: goo-estira .7s cubic-bezier(.34, 1.25, .64, 1) both; }
+@keyframes goo-estira { from { transform: translateX(var(--x0, 0px)) scaleX(var(--s0, .45)); } }
+.goo-pildora > * { animation: goo-aparece .3s .2s ease-out both; }
+@keyframes goo-aparece { from { opacity: 0; } }
+.goo-pildora .icono-btn { flex: none; width: 38px; height: 38px; border: 0; background: rgba(255, 255, 255, .16); color: #fff; }
+.goo-pildora .icono-btn:hover { background: rgba(255, 255, 255, .26); }
+.goo-pildora input, .pb-busca-fila .goo-pildora input { height: 46px; background: transparent; color: #fff; border-radius: 999px; padding: 0 10px; }
+.goo-pildora input::placeholder { color: rgba(255, 255, 255, .75); }
+.pb-app .goo-pildora input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .35); }
+.pb-app .goo-pildora button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.goo-burbuja { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #2F5BEA; cursor: pointer; animation: goo-burbuja .8s .08s cubic-bezier(.34, 1.3, .64, 1) both; }
+@keyframes goo-burbuja { from { transform: translateX(-46px) scale(.55); } }
+/* resultados: brotan desde la píldora, uno tras otro (solo los primeros; los de más abajo no se ven al abrir) */
+.goo-buscador .pb-lista > li:nth-child(-n+14) { transform-origin: 50% 0; animation: goo-brota .65s cubic-bezier(.34, 1.3, .64, 1) both; }
+.goo-buscador .pb-lista > li:nth-child(2) { animation-delay: 40ms; }
+.goo-buscador .pb-lista > li:nth-child(3) { animation-delay: 80ms; }
+.goo-buscador .pb-lista > li:nth-child(4) { animation-delay: 120ms; }
+.goo-buscador .pb-lista > li:nth-child(5) { animation-delay: 160ms; }
+.goo-buscador .pb-lista > li:nth-child(6) { animation-delay: 200ms; }
+.goo-buscador .pb-lista > li:nth-child(7) { animation-delay: 240ms; }
+.goo-buscador .pb-lista > li:nth-child(8) { animation-delay: 280ms; }
+.goo-buscador .pb-lista > li:nth-child(9) { animation-delay: 320ms; }
+.goo-buscador .pb-lista > li:nth-child(10) { animation-delay: 360ms; }
+.goo-buscador .pb-lista > li:nth-child(11) { animation-delay: 400ms; }
+.goo-buscador .pb-lista > li:nth-child(12) { animation-delay: 440ms; }
+.goo-buscador .pb-lista > li:nth-child(13) { animation-delay: 480ms; }
+.goo-buscador .pb-lista > li:nth-child(14) { animation-delay: 520ms; }
+@keyframes goo-brota { from { opacity: 0; transform: translateY(-22px) scale(.6); filter: blur(8px); } 60% { filter: blur(0); } }
+.goo-buscador.brota:not(.sin-goo) .pb-lista { filter: url(#pb-goo); }
+.goo-buscador .pb-lista button { transition: background .4s; }
+.goo-buscador.brota:not(.sin-goo) .pb-lista button { background: #E9EEFE; }
+/* sin filtro: sin desenfoque y más corto */
+.sin-goo .goo-pildora::before { animation-duration: .3s; animation-timing-function: ease-out; }
+.sin-goo .goo-burbuja { animation: goo-burbuja-simple .3s ease-out both; }
+@keyframes goo-burbuja-simple { from { opacity: 0; transform: translateX(-24px); } }
+.goo-buscador.sin-goo .pb-lista > li:nth-child(-n+14) { animation: goo-brota-simple .25s ease-out both; }
+@keyframes goo-brota-simple { from { opacity: 0; transform: translateY(-8px); } }
+.ligero .goo-buscador .pb-lista > li:nth-child(n+9) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .goo-pildora::before, .goo-pildora > *, .goo-burbuja, .goo-buscador .pb-lista > li:nth-child(n) { animation: none; }
+  .pb-app .barra-buscar { transition: none; }
+  .pb-app .barra-buscar:hover, .pb-app .barra-buscar:active { transform: none; }
+}
+/* tótem: la píldora y la burbuja más grandes, como los demás controles */
+.insertado-totem .goo-pildora, .insertado-totem .goo-pildora input { height: 54px; }
+.insertado-totem .goo-burbuja { width: 54px; height: 54px; }
+.insertado-totem .goo-pildora .icono-btn { width: 44px; height: 44px; }
+/* filas que no se ven al abrir: el navegador no las dispone ni las pinta hasta que se acercan (los títulos de piso,
+   pegajosos, quedan fuera) */
+.pb-lista > li:not(.guia-piso):nth-child(n+15) { content-visibility: auto; contain-intrinsic-size: auto 52px; }

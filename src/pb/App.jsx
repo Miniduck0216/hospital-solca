@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, lazy, Suspense } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, lazy, Suspense } from 'react'
 import QRCode from 'qrcode'
 import { cargarDatos, cambiosDelPiso, usarGeo, CATS, ICONO_LUGAR, plano, dentro } from './datos.js'
 import { cargarDatosEnHilo } from './cargaEnHilo.js'
@@ -140,7 +140,8 @@ function Campo({ tipo, lugar, onClick }) {
 
 // Guía del hospital: sin texto muestra el directorio completo, por piso y por tipo de servicio; al escribir, filtra
 // (por nombre, por la zona en que está o por el tipo). Las categorías de arriba filtran la guía.
-function Fila({ l, onElegir }) {
+// memo: al sumar filas por tandas o al escribir, las que ya están no se vuelven a dibujar
+const Fila = memo(function Fila({ l, onElegir }) {
   return (
     <li>
       <button onClick={() => onElegir(l)}>
@@ -149,11 +150,51 @@ function Fila({ l, onElegir }) {
       </button>
     </li>
   )
+})
+// efecto «gooey» (Gooey Search de VengeanceUI, sin framer-motion): la píldora azul de la barra se estira hasta ser el
+// campo, la burbuja de la lupa se desprende pegajosa y los resultados brotan debajo. El pegado es un filtro SVG
+// (desenfoque + umbral de opacidad): en el tótem (modo ligero), con movimiento reducido o en Safari (dibuja mal los
+// filtros SVG sobre HTML) no se usa y la animación queda simple
+const SIN_GOO = LIGERO || REDUCIR || (typeof navigator !== 'undefined' && /safari/i.test(navigator.userAgent) && !/chrome|chromium|crios|android|firefox|edg/i.test(navigator.userAgent))
+function FiltroGoo() {
+  return (
+    <svg className="goo-defs" aria-hidden="true" focusable="false">
+      <filter id="pb-goo">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="borroso" />
+        <feColorMatrix in="borroso" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -15" result="goo" />
+        <feComposite in="SourceGraphic" in2="goo" operator="over" />
+      </filter>
+    </svg>
+  )
 }
-function Buscador({ lugares, pisos, origen, modo, cat, onElegir, onCerrar }) {
+const FILAS_PRIMERAS = LIGERO ? 24 : 48
+const FILAS_TANDA = LIGERO ? 20 : 120
+// orden alfabético en español con números naturales («Consultorio 2» antes que «Consultorio 10»): un solo comparador
+// (localeCompare con idioma arma uno en cada comparación y al abrir la guía en el tótem costaba casi 0,2 s)
+const ORDEN_ES = new Intl.Collator('es', { numeric: true }).compare
+function Buscador({ lugares, pisos, origen, modo, cat, desde, onElegir, onCerrar }) {
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState(cat || null)
   const inp = useRef(null)
+  const cabeza = useRef(null)
+  // los resultados brotan pegajosos un momento al abrir y cada vez que cambia la búsqueda o la categoría
+  const [brota, setBrota] = useState(!SIN_GOO)
+  useEffect(() => {
+    if (SIN_GOO) return
+    setBrota(true)
+    const t = setTimeout(() => setBrota(false), 1000)
+    return () => clearTimeout(t)
+  }, [q, filtro])
+  // la píldora nace del tamaño y lugar del botón «Guía del hospital» que se tocó (antes de pintar). Solo se anima su
+  // fondo con transform (corrimiento y escala horizontal): nada obliga a recalcular la disposición en cada cuadro
+  useLayoutEffect(() => {
+    const p = cabeza.current?.querySelector('.goo-pildora')
+    if (!p || !desde) return
+    const r = p.getBoundingClientRect()
+    if (!r.width) return
+    p.style.setProperty('--x0', `${desde.x - r.left}px`)
+    p.style.setProperty('--s0', `${Math.min(1, Math.max(0.2, desde.w / r.width))}`)
+  }, [])
   // en el tótem no se abre el teclado en pantalla de golpe: primero se ve la guía
   useEffect(() => { if (!INSERTADO) inp.current?.focus() }, [])
   const lista = useMemo(() => {
@@ -163,26 +204,45 @@ function Buscador({ lugares, pisos, origen, modo, cat, onElegir, onCerrar }) {
       if (filtro && filtro !== 'escaleras' && l.cat !== filtro) return false
       if (!t) return modo === 'origen' ? true : l.cat !== 'circulacion' || l.area > 60
       return plano(l.nombre).includes(t) || plano(l.cerca).includes(t) || plano(CATS[l.cat]?.nombre).includes(t) || (l.entrada && /^(entrada|salida|puerta|acceso)/.test(t))
-    }).sort((a, b) => (a.entrada === b.entrada ? a.nombre.localeCompare(b.nombre, 'es', { numeric: true }) : a.entrada ? -1 : 1))
+    }).sort((a, b) => (a.entrada === b.entrada ? ORDEN_ES(a.nombre, b.nombre) : a.entrada ? -1 : 1))
     // al buscar a dónde ir, los que se llaman igual en un piso van en una fila (lleva al más cercano)
     return modo === 'origen' ? filtrados : juntarIguales(filtrados, origen)
   }, [q, filtro, lugares, modo, origen])
   const guia = useMemo(() => (q.trim() ? null : agruparGuia(lista, pisos)), [q, lista, pisos])
+  const filas = (guia ? guia.flatMap((p) => [
+    <li key={`p-${p.piso}`} className="guia-piso"><b>{p.corto}</b> {p.nombre}</li>,
+    ...p.grupos.flatMap((g) => [
+      !filtro && <li key={`g-${p.piso}-${g.cat}`} className="guia-cat">{g.nombre}</li>,
+      ...g.lugares.map((l) => <Fila key={l.id} l={l} onElegir={onElegir} />),
+    ]),
+  ]) : lista.map((l) => <Fila key={l.id} l={l} onElegir={onElegir} />)).filter(Boolean)
+  // el directorio completo son cientos de filas: primero se dibujan las que se ven y el resto por tandas cuando el
+  // navegador está libre (si no, el tótem se traba al abrir la guía y la animación no se ve). Al cambiar la búsqueda o
+  // la categoría vuelve a empezar por las primeras
+  const clave = `${q}|${filtro}`
+  const [carga, setCarga] = useState({ clave, n: FILAS_PRIMERAS })
+  const nFilas = carga.clave === clave ? carga.n : FILAS_PRIMERAS
+  useEffect(() => {
+    if (nFilas >= filas.length) return
+    let vivo = true
+    // la primera tanda espera a que termine la animación de apertura o del cambio de categoría
+    const t = setTimeout(() => enReposo(() => { if (vivo) setCarga({ clave, n: nFilas + FILAS_TANDA }) }), nFilas === FILAS_PRIMERAS ? 900 : 0)
+    return () => { vivo = false; clearTimeout(t) }
+  }, [clave, nFilas, filas.length])
   return (
-    <div className="tarjeta pb-buscador" role="dialog" aria-label={modo === 'origen' ? 'Elegir punto de partida' : 'Guía del hospital'}>
-      <div className="pb-busca-fila">
-        <button className="icono-btn" onClick={onCerrar} aria-label="Volver"><Icono nombre="volver" size={18} /></button>
-        <input ref={inp} value={q} onChange={(e) => setQ(e.target.value)} placeholder={modo === 'origen' ? '¿Dónde estás?' : 'Buscar en la guía: servicio, consultorio, baño…'} aria-label="Buscar" />
+    <div className={`tarjeta pb-buscador goo-buscador${SIN_GOO ? ' sin-goo' : ''}${brota ? ' brota' : ''}`} role="dialog" aria-label={modo === 'origen' ? 'Elegir punto de partida' : 'Guía del hospital'}>
+      {!SIN_GOO && <FiltroGoo />}
+      <div ref={cabeza} className="pb-busca-fila goo-cabeza">
+        <div className="goo-pildora">
+          <button className="icono-btn" onClick={onCerrar} aria-label="Volver"><Icono nombre="volver" size={18} /></button>
+          <input ref={inp} value={q} onChange={(e) => setQ(e.target.value)} placeholder={modo === 'origen' ? '¿Dónde estás?' : 'Buscar en la guía: servicio, consultorio, baño…'} aria-label="Buscar" />
+        </div>
+        {/* burbuja de la lupa: un toque lleva al campo (en el tótem abre el teclado) */}
+        <span className="goo-burbuja" aria-hidden="true" onClick={() => inp.current?.focus()}><Icono nombre="buscar" size={18} color="#fff" grosor={2.4} /></span>
       </div>
       <BarraFoco items={CHIPS_FOCO} activo={chipDe(filtro)} onElegir={(c) => setFiltro(filtro === c.cat ? null : c.cat)} />
       <ul className="pb-lista">
-        {guia ? guia.map((p) => [
-          <li key={`p-${p.piso}`} className="guia-piso"><b>{p.corto}</b> {p.nombre}</li>,
-          ...p.grupos.flatMap((g) => [
-            !filtro && <li key={`g-${p.piso}-${g.cat}`} className="guia-cat">{g.nombre}</li>,
-            ...g.lugares.map((l) => <Fila key={l.id} l={l} onElegir={onElegir} />),
-          ]),
-        ]) : lista.map((l) => <Fila key={l.id} l={l} onElegir={onElegir} />)}
+        {filas.length > nFilas ? filas.slice(0, nFilas) : filas}
         {!lista.length && <li className="pb-nada">{q ? `No hay resultados para «${q}».` : 'Cargando la guía…'}</li>}
       </ul>
     </div>
@@ -956,7 +1016,7 @@ export default function App() {
                 <source media="(max-width: 560px)" srcSet={`${import.meta.env.BASE_URL}marca/solca-emblema.png`} />
                 <img src={`${import.meta.env.BASE_URL}marca/solca-logo.png`} alt="SOLCA Núcleo de Quito" />
               </picture>
-              <button className="barra-buscar" onClick={() => setBuscando({ modo: 'destino' })}>
+              <button className="barra-buscar" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBuscando({ modo: 'destino', desde: { x: r.left, w: r.width } }) }}>
                 <Icono nombre="buscar" size={18} />
                 <span>{destino ? destino.nombre : 'Guía del hospital'}</span>
               </button>
@@ -1055,7 +1115,7 @@ export default function App() {
       )}
 
       {buscando && (
-        <Buscador lugares={lugares} pisos={d.edificio?.pisos || []} origen={origen} modo={buscando.modo} cat={buscando.cat} onCerrar={() => setBuscando(null)}
+        <Buscador lugares={lugares} pisos={d.edificio?.pisos || []} origen={origen} modo={buscando.modo} cat={buscando.cat} desde={buscando.desde} onCerrar={() => setBuscando(null)}
           onElegir={(l) => { if (buscando.modo === 'origen') { setOrigen(l); setBuscando(null) } else irA(l) }} />
       )}
 
