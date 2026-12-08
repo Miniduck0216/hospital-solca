@@ -193,6 +193,8 @@ async function cargarDatosDe(cambiosLocales, opciones) {
   // centro de los pasillos con ella y no se acerca a las paredes (ver buscarRuta)
   d.nav.muroDibujado = murosDibujados(d)
   d.nav.dMuro = distanciaAMuro(d.nav)
+  // ancho de cada pasillo en cada celda y costo de caminar fuera de su eje (ver anchoLocal y costoCentro)
+  d.nav.pesoPared = costoCentro(d.nav)
   d.nav.indice = Object.fromEntries(d.ambientes.map((a, k) => [a.id, k + 1]))
   d.nav.ventanilla = new Set(d.ambientes.flatMap((a, k) => (a.ventanilla ? [k + 1] : [])))
   d.nav.alcanzable = alcanzables(d)
@@ -297,6 +299,77 @@ export function distanciaAMuro(nav) {
   const dist = new Uint16Array(w * h)
   for (let i = 0; i < w * h; i++) dist[i] = Math.min(65535, Math.round(Math.sqrt(f[i]) * res * 100))
   return dist
+}
+
+// Medio ancho del pasillo en cada celda (cm), hasta TOPE_ANCHO: el radio del círculo libre más grande que la contiene
+// («espesor local»). Cada celda del eje del espacio libre (su holgura no es menor que la de sus 4 vecinas) estampa un
+// círculo de su holgura con ese valor; las celdas con holgura de TOPE_ANCHO o más valen TOPE_ANCHO. Los círculos
+// quedan dentro del piso libre: un pasillo angosto junto a un hall no toma el ancho del hall a través del muro.
+export const TOPE_ANCHO = 175
+export function anchoLocal(nav) {
+  const { w, h, dMuro, res } = nav
+  const N = w * h
+  const R = new Uint16Array(N)
+  const tope = TOPE_ANCHO
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, d = dMuro[i]
+    if (!d) continue
+    const dc = Math.min(d, tope)
+    if (dc > R[i]) R[i] = dc
+    // eje: no hay vecina con más holgura. En la meseta (holgura ≥ tope) solo estampa su borde
+    let eje = true, borde = false
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+      const dj = j < 0 ? 0 : dMuro[j]
+      if (dj > d) eje = false
+      if (dj < tope) borde = true
+    }
+    if (d >= tope ? !borde : !eje) continue
+    const r = Math.floor(dc / (res * 100))
+    if (r < 1) continue
+    const r2 = (dc / (res * 100)) ** 2
+    for (let dy = -r; dy <= r; dy++) {
+      const yy = y + dy
+      if (yy < 0 || yy >= h) continue
+      for (let dx = -r; dx <= r; dx++) {
+        const xx = x + dx
+        if (xx < 0 || xx >= w || dx * dx + dy * dy > r2) continue
+        const j = yy * w + xx
+        if (dMuro[j] && R[j] < dc) R[j] = dc
+      }
+    }
+  }
+  return R
+}
+
+// Centro de los pasillos: multiplicador del costo de cada celda. Dos partes, vale la mayor:
+// - eje: según qué tan lejos queda la celda del eje de su pasillo, en proporción a su ancho (holgura / medio ancho).
+//   En el eje vale 1 en un pasillo de cualquier ancho; junto al muro, 1 + PESO_EJE. Así el camino más barato va por la
+//   mitad del pasillo, en uno angosto y en uno de 3,5 m (hasta 2·TOPE_ANCHO: en un hall más ancho basta con quedar a
+//   TOPE_ANCHO de las paredes). Antes solo contaba la cercanía al muro (lo de abajo): en un pasillo de más de 2,4 m
+//   todo lo que quedaba a 1,2 m de las paredes costaba lo mismo y la ruta iba por cualquier lado.
+// - pared: cerca de un muro (a menos de ANCHO_PARED) cuesta más aunque sea el eje de un paso angosto. Así un paso
+//   angosto no vale lo mismo que un pasillo ancho y la ruta no se mete por él para ahorrar unos metros.
+// Las celdas sobre un muro del dibujo cuestan además COSTO_MURO_DIBUJADO (ver murosDibujados).
+export const PESO_EJE = 3
+export const ANCHO_PARED = 1.2
+export const PESO_PARED = 2.5
+export const COSTO_MURO_DIBUJADO = 4
+export function costoCentro(nav) {
+  const { w, h, dMuro } = nav
+  const R = anchoLocal(nav)
+  const dib = nav.muroDibujado
+  const out = new Float32Array(w * h)
+  for (let i = 0; i < w * h; i++) {
+    const d = dMuro[i] / 100, r = R[i] / 100
+    const fp = (ANCHO_PARED - d) / ANCHO_PARED
+    let m = fp > 0 ? 1 + PESO_PARED * fp * fp : 1
+    if (r > 0) {
+      const f = (r - Math.min(d, r)) / r
+      m = Math.max(m, 1 + PESO_EJE * f * f)
+    }
+    out[i] = dib && dib[i] ? m * COSTO_MURO_DIBUJADO : m
+  }
+  return out
 }
 
 // Un tramo trazado (verde o rojo) que solo se une al resto por la vereda exterior se conecta también por dentro:
