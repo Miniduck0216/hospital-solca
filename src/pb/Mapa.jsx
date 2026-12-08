@@ -570,7 +570,10 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       if (mapa.current !== map) return
       const a = andado.current
       if (a === null || a < 0.5) { src.setData(vacio); return }
-      src.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: tramoHecho(ruta.pts, a) } })
+      // la punta va medio paso por delante de la flecha (en el tótem se repinta cada 150 ms): así queda siempre bajo
+      // la flecha y no se ven los saltos entre un repintado y otro
+      const adelanto = LIGERO ? VELOCIDAD_FLECHA * 0.075 : 0
+      src.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: tramoHecho(ruta.pts, a + adelanto) } })
     }
     refrescarRuta.current()
     const ini = document.createElement('div')
@@ -701,8 +704,9 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       // avance para la barra de navegación (paso actual y metros que faltan), unas 4 veces por segundo
       if (now - ultAv > 250 || sAct >= L) { ultAv = now; cb.current.onAvance?.(sAct, L) }
       andado.current = sAct
-      // lo caminado se repinta de a poco (cada segundo en el tótem): rehacerlo en cada cuadro recalcula el mapa
-      if (now - ultRuta > (LIGERO ? 1000 : 80) || sAct >= L) { ultRuta = now; refrescarRuta.current?.() }
+      // lo caminado se repinta seguido (cada 150 ms en el tótem, 50 ms en otros equipos: pasos de 0,2 a 0,5 m, se ve
+      // continuo); rehacerlo en cada cuadro recalcula el mapa y baja la fluidez
+      if (now - ultRuta > (LIGERO ? 150 : 50) || sAct >= L) { ultRuta = now; refrescarRuta.current?.() }
       const q = en(sAct)
       posFlecha.current = q
       dibujar(q)
