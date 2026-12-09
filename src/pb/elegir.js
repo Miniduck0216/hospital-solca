@@ -130,6 +130,26 @@ export function mensajeDestino(id, lugar, nivel) {
   return { ...mensajeElegido(lugar, nivel), tipo: 'mapa-destino', ...(id ? { id } : {}) }
 }
 
+/** Cada cuánto, como mucho, el mapa del tótem avisa a OM3 que el paciente lo está usando. */
+export const AVISO_ACTIVIDAD_MS = 5000
+
+/**
+ * Aviso de uso para el tótem de OM3: { tipo: 'mapa-actividad' }. Los toques dentro del mapa (un iframe) no le llegan
+ * a OM3, que contaba al paciente como ausente aunque estuviera usando el mapa: a los dos minutos salía «¿Sigue ahí?»
+ * y la sesión se cerraba con el mapa en pantalla. Devuelve la función que se llama con cada toque, tecla o paso del
+ * recorrido; manda como mucho un aviso cada `cada` ms.
+ * @param {(mensaje: { tipo: 'mapa-actividad' }) => void} enviar
+ * @param {{ cada?: number, ahora?: () => number }} [opciones]
+ */
+export function avisadorActividad(enviar, { cada = AVISO_ACTIVIDAD_MS, ahora = Date.now } = {}) {
+  let ultimo = -Infinity
+  return () => {
+    const t = ahora()
+    if (t - ultimo < cada) return
+    ultimo = t
+    enviar({ tipo: 'mapa-actividad' })
+  }
+}
 // ---------- ubicación libre (como en Google Maps): un punto cualquiera del plano, no solo un lugar con nombre
 // El id lleva el piso y las coordenadas en metros del piso: «PB@12.35,-4.1», «P1@3,20.5». Sirve igual que el id de un
 // lugar en ?origen=, ?marcar=, mapa-ir y mapa-marcar; la ruta sale de la celda libre más cercana al punto.

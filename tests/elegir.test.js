@@ -1,7 +1,7 @@
 // Pruebas del modo elegir (OM3 fija la ubicación de un tótem tocando el mapa) y de la lectura del modo (node --test).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { idGlobal, idValido, leerModo, mensajeDestino, mensajeElegido, numeroPiso, origenesSinDestino, pinDe, pisoDeId } from '../src/pb/elegir.js'
+import { AVISO_ACTIVIDAD_MS, avisadorActividad, idGlobal, idValido, leerModo, mensajeDestino, mensajeElegido, numeroPiso, origenesSinDestino, pinDe, pisoDeId } from '../src/pb/elegir.js'
 
 const OM3 = 'https://dev-omniumportal.solcaquito.org.ec'
 
@@ -143,4 +143,16 @@ test('una sala de espera sin punto de llegada sirve de origen del tótem, desde 
   assert.equal(o.a22.piso, 'PB')
   const p1 = origenesSinDestino({ piso: { id: 'P1' }, ambientes: [{ id: 'a7', nombre: 'Espera', lbl: [0, 0] }] })
   assert.deepEqual(Object.keys(p1), ['P1:a7'])
+})
+
+test('tótem: el aviso de actividad sale con el primer toque y luego como mucho uno cada 5 s', () => {
+  let t = 1000
+  const enviados = []
+  const avisar = avisadorActividad((m) => enviados.push(m), { ahora: () => t })
+  avisar(); avisar()
+  assert.deepEqual(enviados, [{ tipo: 'mapa-actividad' }])
+  t += AVISO_ACTIVIDAD_MS - 1; avisar()
+  assert.equal(enviados.length, 1)
+  t += 1; avisar()
+  assert.equal(enviados.length, 2)
 })
