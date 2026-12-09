@@ -471,7 +471,9 @@ export function indicaciones(d, ruta, origen, destino) {
   const P = ruta.esquinas || ruta.pts
   // cada paso lleva «en»: metros desde el inicio del tramo hasta donde ocurre (el giro o la llegada); con eso la
   // barra de navegación muestra la próxima indicación y cuánto falta para ella
-  const pasos = [{ tipo: 'inicio', texto: `Sal desde ${origen.nombre}`, en: 0 }]
+  // un punto libre del plano (el tótem puesto en cualquier sitio) se llama «Junto a …»: sale «desde aquí, junto a …»
+  const desde = origen.libre ? `aquí, ${origen.nombre.charAt(0).toLowerCase()}${origen.nombre.slice(1)}` : origen.nombre
+  const pasos = [{ tipo: 'inicio', texto: `Sal desde ${desde}`, en: 0 }]
   let acum = 0
   let tot = 0
   let zona = null
