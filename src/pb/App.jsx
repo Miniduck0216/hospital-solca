@@ -21,7 +21,7 @@ import { CambioPiso } from './CambioPiso.jsx'
 import { Icono, Insignia } from '../ui/mapa2d/Iconos.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 import { TapReveal } from './TapReveal.jsx'
-import { avisadorActividad, idGlobal, idValido, leerModo, lugarDestino, mensajeDestino, mensajeElegido, origenesSinDestino, pinDe, pisoDeId } from './elegir.js'
+import { avisadorActividad, coordDe, idGlobal, idValido, leerModo, lugarDestino, lugarLibre, mensajeDestino, mensajeElegido, origenesSinDestino, pinDe, pisoDeId } from './elegir.js'
 
 const Vista3D = lazy(() => import('./Vista3D.jsx').then((m) => ({ default: m.Vista3D })))
 
@@ -317,7 +317,8 @@ const VISTAS = ['2d', 'plano', '3d']   // plano: el plano del piso de frente, pa
 const VISTA_INICIAL = VISTAS.includes(PARAMS.get('vista')) ? PARAMS.get('vista') : '2d'
 // piso a la vista al abrir: el del origen del enlace (?origen=P1:a12) o ?piso=P1; si no, el inicial del edificio
 // (en elegir o ver con ?marcar=, el piso del lugar marcado)
-const PISO_INICIAL = (MODO.marcar ? pisoDeId(MODO.marcar) : null) || (PARAMS.get('origen') || '').match(/^([A-Z0-9]{1,3}):/)?.[1] || PARAMS.get('piso') || null
+// (el origen puede ser un punto libre del plano: ?origen=P1@12.3,4.5)
+const PISO_INICIAL = (MODO.marcar ? pisoDeId(MODO.marcar) : null) || (PARAMS.get('origen') || '').match(/^([A-Z0-9]{1,3})[:@]/)?.[1] || PARAMS.get('piso') || null
 
 // destino por nombre (OM3: ?consulta=Cardiología, con la consulta de la cita) y recorrido automático (?recorrer=1)
 const CONSULTA = PARAMS.get('consulta') || PARAMS.get('buscar') || null
@@ -582,8 +583,14 @@ export default function App() {
   // ambientes con nombre que no son destino (salas de espera, pasillos): no salen en la guía, pero un tótem puede
   // estar en uno, así que sirven de origen (?origen=, mapa-ir) y de lugar marcado
   const origenesExtra = useMemo(() => Object.assign({}, ...Object.values(pisos).map(origenesSinDestino)), [pisos])
+  // lugares con nombre de un piso: el punto libre se nombra por el más cercano («Junto a …»)
+  const cercanosDe = (piso) => [...todos.filter((l) => l.piso === piso && !l.enCuarto), ...Object.values(origenesExtra).filter((l) => l.piso === piso)]
+  // punto libre del plano (?origen=PB@12.3,4.5, el tótem puesto en cualquier sitio): null mientras su piso no carga
+  const lugarPunto = (piso, x, y) => (pisos[piso] ? lugarLibre(pisos[piso], x, y, cercanosDe(piso)) : null)
   const lugarOrigen = (id) => {
     if (!id) return null
+    const c = coordDe(id)
+    if (c) return lugarPunto(c.piso, c.x, c.y)
     const k = id.replace(/^PB:/, '')
     return porId[k] || origenesExtra[k] || null
   }
@@ -776,6 +783,14 @@ export default function App() {
     if (l.piso !== pisoId) verPiso(l.piso)
     const pin = pinDe(l) || l
     setFoco({ ...l, id: l.local, x: pin.x, y: pin.y, t: Date.now() })
+  }
+  // elegir: un toque (o el pin arrastrado) en cualquier punto del plano fija ahí el tótem, sin mover la vista
+  const elegirPunto = (x, y) => {
+    if (!ELEGIR) return
+    const u = lugarPunto(pisoId, x, y)
+    if (!u) return
+    setElegido(u)
+    window.parent.postMessage(mensajeElegido(u, pisos[u.piso]?.piso?.nivel), PADRE)
   }
   useEffect(() => {
     // ?marcar= llega antes que el plano: se espera a tener el edificio para saber qué pisos hay
@@ -997,11 +1012,24 @@ export default function App() {
   if (!d) return <Cargando texto="Cargando el plano del hospital…" />
 
   const minutos = rutaOk ? Math.max(1, Math.round((rutaOk.segundos || rutaOk.metros / 1.2) / 60)) : 0
+  // Caminar va junto a los datos de la ruta, antes de las opciones y los pasos, para que se vea sin deslizar
+  // (en el celular sube al comienzo de la hoja, ver pb.css); el tótem lo deja al final
+  const accionesArriba = INSERTADO !== 'totem'
+  const accionesRuta = (
+    <div className="acciones">
+      <button className="btn-negro btn-recorrer boton-brillo" onClick={empezar}>
+        <span className="boton-brillo-texto"><Icono nombre="caminar" size={16} color="#fff" />Caminar</span>
+      </button>
+      {!INSERTADO && !EN_MARCO && <button className="btn-claro" onClick={() => setQr(true)}>QR</button>}
+      <button className="btn-claro" onClick={() => setDestino(null)} aria-label="Cerrar ruta">Cerrar</button>
+    </div>
+  )
   // el personaje camina solo en el piso donde empezó el tramo (si se mira otro piso, el recorrido queda quieto)
   const marchaAqui = recorrer && !transicion && pisoId === pisoMarcha
   // lo que se dibuja en este piso: el tramo, y el origen y el destino con su id local (si están en este piso)
   const local = (l) => (l && l.piso === pisoId ? { ...l, id: l.local } : null)
-  const destinoVista = MARCA ? local(elegido) : local(destino)
+  // (un punto libre no pinta de destino el cuarto donde cae: basta el pin)
+  const destinoVista = MARCA ? (elegido?.libre ? null : local(elegido)) : local(destino)
   // pin «Tótem» del lugar marcado (elegir y ver), si está en el piso a la vista
   const pinVista = MARCA && elegido && elegido.piso === pisoId ? pinDe(elegido) : null
   const focoVista = foco && foco.piso === pisoId ? foco : null
@@ -1012,7 +1040,7 @@ export default function App() {
   return (
     <div className={`pb-app modo-${modo === 'plano' ? '2d modo-plano' : modo}${INSERTADO ? ` insertado-${INSERTADO}` : ''}${VER ? ' solo-ver' : ''}${LIGERO ? ' ligero' : ''}`}>
       {modo !== '3d'
-        ? <Mapa ref={mapa} plano={modo === 'plano'} d={d} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} origen={MARCA ? null : local(origen)} destino={destinoVista} pin={pinVista} foco={focoVista} hover={hover} onElegir={elegirDesdeMapa} onHover={setHover} lugaresIcono={lugaresIcono} pick={!!pick} onPick={onPick} trazo={pick?.tipo === 'trazo' ? { tipo: pick.paso, puntos: pick.puntos } : null} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} />
+        ? <Mapa ref={mapa} plano={modo === 'plano'} d={d} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} origen={MARCA ? null : local(origen)} destino={destinoVista} pin={pinVista} foco={focoVista} hover={hover} onElegir={elegirDesdeMapa} onHover={setHover} lugaresIcono={lugaresIcono} pick={!!pick} onPick={onPick} trazo={pick?.tipo === 'trazo' ? { tipo: pick.paso, puntos: pick.puntos } : null} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} libre={ELEGIR} onLibre={elegirPunto} />
         : <ErrorBoundary onError={() => { setModo('2d'); setAviso('El 3D no está disponible por ahora. Sigues en 2D.') }}><Suspense fallback={<Cargando texto="Preparando el 3D…" />}><Vista3D ref={vista3d} d={d} pisos={pisos} onPiso={verPiso} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} destino={destinoVista} pin={pinVista} foco={focoVista} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} /></Suspense></ErrorBoundary>}
 
       {/* columna izquierda: marca, búsqueda y ruta */}
@@ -1025,7 +1053,9 @@ export default function App() {
       {ELEGIR && (
         <div className="tarjeta pb-elegir" role="status">
           <b>Toque el lugar donde está el tótem</b>
-          {elegido && <small>Elegido: {elegido.nombre}</small>}
+          <small className="pb-elegir-ayuda">Puede ser cualquier punto del plano, en cualquier piso. Arrastre el pin para moverlo.</small>
+          {elegido && <small>Elegido: {elegido.libre ? `${elegido.nombre} (${elegido.pisoCorto})` : elegido.nombre}</small>}
+          {elegido?.ajustado && <small className="pb-elegir-ajuste" role="alert">Se ajustó al pasillo más cercano: ahí no se puede estar (muro o bloque sin acceso).</small>}
           {modo === '3d' && <small className="pb-elegir-3d">Para elegir, use la vista <button className="btn-claro mini" onClick={() => setModo('2d')}>2D</button></small>}
         </div>
       )}
@@ -1070,6 +1100,7 @@ export default function App() {
                     <span><Icono nombre="reloj" size={15} /> {minutos} min</span>
                     <span><Icono nombre="piso" size={15} /> {rutaOk.tramos.map((t) => pisos[t.piso]?.piso?.corto || t.piso).join(' → ')}</span>
                   </div>
+                  {accionesArriba && accionesRuta}
                   {rutaOk.vertical && !accesible && (
                     <div className="pb-seg pb-via" role="radiogroup" aria-label="Cambiar de piso por">
                       {[['ascensor', 'Ascensor', 'ascensor'], ['escalera', 'Escaleras', 'escalera']].map(([k, t, ic]) => (
@@ -1114,13 +1145,7 @@ export default function App() {
                       ),
                     ])}
                   </ol>}
-                  <div className="acciones">
-                    <button className="btn-negro btn-recorrer boton-brillo" onClick={empezar}>
-                      <span className="boton-brillo-texto"><Icono nombre="caminar" size={16} color="#fff" />Caminar</span>
-                    </button>
-                    {!INSERTADO && !EN_MARCO && <button className="btn-claro" onClick={() => setQr(true)}>QR</button>}
-                    <button className="btn-claro" onClick={() => setDestino(null)} aria-label="Cerrar ruta">Cerrar</button>
-                  </div>
+                  {!accionesArriba && accionesRuta}
                 </>
               ) : origen?.id === destino.id ? <p className="ruta-nota">Ya estás en ese lugar.</p>
                 : !pisos[destino.piso] || !pisos[origen?.piso] ? <p className="ruta-nota">Cargando el plano del otro piso…</p>
