@@ -977,6 +977,18 @@ export default function App() {
   if (!d) return <Cargando texto="Cargando el plano del hospital…" />
 
   const minutos = rutaOk ? Math.max(1, Math.round((rutaOk.segundos || rutaOk.metros / 1.2) / 60)) : 0
+  // Caminar va junto a los datos de la ruta, antes de las opciones y los pasos, para que se vea sin deslizar
+  // (en el celular sube al comienzo de la hoja, ver pb.css); el tótem lo deja al final
+  const accionesArriba = INSERTADO !== 'totem'
+  const accionesRuta = (
+    <div className="acciones">
+      <button className="btn-negro btn-recorrer boton-brillo" onClick={empezar}>
+        <span className="boton-brillo-texto"><Icono nombre="caminar" size={16} color="#fff" />Caminar</span>
+      </button>
+      {!INSERTADO && !EN_MARCO && <button className="btn-claro" onClick={() => setQr(true)}>QR</button>}
+      <button className="btn-claro" onClick={() => setDestino(null)} aria-label="Cerrar ruta">Cerrar</button>
+    </div>
+  )
   // el personaje camina solo en el piso donde empezó el tramo (si se mira otro piso, el recorrido queda quieto)
   const marchaAqui = recorrer && !transicion && pisoId === pisoMarcha
   // lo que se dibuja en este piso: el tramo, y el origen y el destino con su id local (si están en este piso)
@@ -1050,6 +1062,7 @@ export default function App() {
                     <span><Icono nombre="reloj" size={15} /> {minutos} min</span>
                     <span><Icono nombre="piso" size={15} /> {rutaOk.tramos.map((t) => pisos[t.piso]?.piso?.corto || t.piso).join(' → ')}</span>
                   </div>
+                  {accionesArriba && accionesRuta}
                   {rutaOk.vertical && !accesible && (
                     <div className="pb-seg pb-via" role="radiogroup" aria-label="Cambiar de piso por">
                       {[['ascensor', 'Ascensor', 'ascensor'], ['escalera', 'Escaleras', 'escalera']].map(([k, t, ic]) => (
@@ -1094,13 +1107,7 @@ export default function App() {
                       ),
                     ])}
                   </ol>}
-                  <div className="acciones">
-                    <button className="btn-negro btn-recorrer boton-brillo" onClick={empezar}>
-                      <span className="boton-brillo-texto"><Icono nombre="caminar" size={16} color="#fff" />Caminar</span>
-                    </button>
-                    {!INSERTADO && !EN_MARCO && <button className="btn-claro" onClick={() => setQr(true)}>QR</button>}
-                    <button className="btn-claro" onClick={() => setDestino(null)} aria-label="Cerrar ruta">Cerrar</button>
-                  </div>
+                  {!accionesArriba && accionesRuta}
                 </>
               ) : origen?.id === destino.id ? <p className="ruta-nota">Ya estás en ese lugar.</p>
                 : !pisos[destino.piso] || !pisos[origen?.piso] ? <p className="ruta-nota">Cargando el plano del otro piso…</p>

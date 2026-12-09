@@ -134,6 +134,8 @@ body { background: #E9EDF1; }
   .hoja.sheet .hoja-agarre { touch-action: none; cursor: grab; }
   .hoja.sheet .hoja-cuerpo { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   .pb-pasos { max-height: none; }
+  /* la hoja abre a media altura: Caminar va primero para verse sin deslizar (el tótem no usa la hoja) */
+  .pb-app:not(.insertado-totem) .pb-ruta.sheet .hoja-cuerpo > .acciones { order: -1; }
   .pb-ficha { bottom: 16px; }
   .modo-3d .pb-3d-t { display: none; }
   /* el panel Vista va cerrado: se abre con su botón redondo abajo a la izquierda (no en el tótem) */
