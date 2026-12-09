@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, lazy, Suspense } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, lazy, Suspense } from 'react'
 import QRCode from 'qrcode'
 import { cargarDatos, cambiosDelPiso, usarGeo, CATS, ICONO_LUGAR, plano, dentro } from './datos.js'
 import { cargarDatosEnHilo } from './cargaEnHilo.js'
@@ -20,6 +20,7 @@ import { LIGERO, REDUCIR, enReposo } from './rendimiento.js'
 import { CambioPiso } from './CambioPiso.jsx'
 import { Icono, Insignia } from '../ui/mapa2d/Iconos.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
+import { MEDIA_CELULAR, columnaGuia, esCelular, vistaPermitida } from './controlesGuia.js'
 import { TapReveal } from './TapReveal.jsx'
 import { avisadorActividad, coordDe, idGlobal, idValido, leerModo, lugarDestino, lugarLibre, mensajeDestino, mensajeElegido, origenesSinDestino, pinDe, pisoDeId } from './elegir.js'
 
@@ -424,7 +425,10 @@ function BarraPasos({ pasos, n, pisos, onIr, onCerrar }) {
 export default function App() {
   const [d, setD] = useState(null)
   const [error, setError] = useState(null)
-  const [modo, setModo] = useState(VISTA_INICIAL)
+  // celular del modo guía (el QR): controles en una sola columna, sin 3D ni brújula (ver controlesGuia.js)
+  const [celular, setCelular] = useState(() => INSERTADO === 'guia' && esCelular())
+  const guiaCel = INSERTADO === 'guia' && celular
+  const [modo, setModo] = useState(() => vistaPermitida(VISTA_INICIAL, guiaCel))
   const [origen, setOrigen] = useState(null)
   const [destino, setDestino] = useState(null)
   const [foco, setFoco] = useState(null)   // lugar elegido en el buscador: la vista llega hasta él
@@ -462,6 +466,26 @@ export default function App() {
   const turno = useRef(0)   // número del último piso pedido a la vista: uno anterior que termina tarde no la mueve
   // zoom con botones en 2D y 3D: el tótem es táctil y no tiene rueda de ratón
   const vista = () => (modo === '3d' ? vista3d.current : mapa.current)
+  useEffect(() => {
+    if (INSERTADO !== 'guia') return
+    const m = window.matchMedia(MEDIA_CELULAR)
+    const f = () => setCelular(m.matches)
+    m.addEventListener?.('change', f)
+    return () => m.removeEventListener?.('change', f)
+  }, [])
+  // en el celular del modo guía no hay 3D (también si OM3 o el enlace lo piden)
+  useEffect(() => { if (guiaCel && modo === '3d') setModo('2d') }, [guiaCel, modo])
+  // la columna de controles del celular del modo guía empieza bajo la barra de arriba (y la de navegación, si está)
+  const obsCol = useRef(null)
+  const refCol = useCallback((el) => {
+    obsCol.current?.disconnect(); obsCol.current = null
+    const app = el?.closest('.pb-app')
+    if (!app || typeof ResizeObserver === 'undefined') return
+    const medir = () => app.style.setProperty('--col-bajo', `${Math.round(el.getBoundingClientRect().bottom)}px`)
+    obsCol.current = new ResizeObserver(medir)
+    obsCol.current.observe(el)
+    medir()
+  }, [])
   useEffect(() => {
     if (!aviso) return
     const t = setTimeout(() => setAviso(null), 4000)
@@ -1024,6 +1048,8 @@ export default function App() {
       <button className="btn-claro" onClick={() => setDestino(null)} aria-label="Cerrar ruta">Cerrar</button>
     </div>
   )
+  // en el celular del modo guía, el dock queda en una sola columna con 2D y Plano (sin 3D ni brújula)
+  const columna = (items) => (guiaCel ? columnaGuia(items, modo, setModo) : items)
   // el personaje camina solo en el piso donde empezó el tramo (si se mira otro piso, el recorrido queda quieto)
   const marchaAqui = recorrer && !transicion && pisoId === pisoMarcha
   // lo que se dibuja en este piso: el tramo, y el origen y el destino con su id local (si están en este piso)
@@ -1038,7 +1064,7 @@ export default function App() {
   if (rutaOk) rutaOk.tramos.reduce((n, t, k) => { inicioPasos.push(n); return n + t.pasos.length - (k > 0 ? 1 : 0) + (k === 0 && rutaOk.vertical ? 1 : 0) }, 0)
 
   return (
-    <div className={`pb-app modo-${modo === 'plano' ? '2d modo-plano' : modo}${INSERTADO ? ` insertado-${INSERTADO}` : ''}${VER ? ' solo-ver' : ''}${LIGERO ? ' ligero' : ''}`}>
+    <div className={`pb-app modo-${modo === 'plano' ? '2d modo-plano' : modo}${INSERTADO ? ` insertado-${INSERTADO}` : ''}${guiaCel ? ' guia-cel' : ''}${VER ? ' solo-ver' : ''}${LIGERO ? ' ligero' : ''}`}>
       {modo !== '3d'
         ? <Mapa ref={mapa} plano={modo === 'plano'} d={d} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} origen={MARCA ? null : local(origen)} destino={destinoVista} pin={pinVista} foco={focoVista} hover={hover} onElegir={elegirDesdeMapa} onHover={setHover} lugaresIcono={lugaresIcono} pick={!!pick} onPick={onPick} trazo={pick?.tipo === 'trazo' ? { tipo: pick.paso, puntos: pick.puntos } : null} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} libre={ELEGIR} onLibre={elegirPunto} />
         : <ErrorBoundary onError={() => { setModo('2d'); setAviso('El 3D no está disponible por ahora. Sigues en 2D.') }}><Suspense fallback={<Cargando texto="Preparando el 3D…" />}><Vista3D ref={vista3d} d={d} pisos={pisos} onPiso={verPiso} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} destino={destinoVista} pin={pinVista} foco={focoVista} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} /></Suspense></ErrorBoundary>}
@@ -1061,7 +1087,7 @@ export default function App() {
       )}
 
       {!buscando && !admin && !MARCA && (
-        <div className="pb-col">
+        <div className="pb-col" ref={guiaCel ? refCol : undefined}>
           <div className={`barra${recorrer || llego || transicion ? ' oculta' : ''}`}>
             <div className="barra-fila">
               <picture className="barra-logo" aria-label="SOLCA Núcleo de Quito">
@@ -1195,8 +1221,8 @@ export default function App() {
       )}
 
       {/* columna derecha: 2D / aérea / 3D, zoom y pisos (en ver, solo el zoom) */}
-      <div className="pb-der">
-        {!VER && <div className="pb-seg pb-modo" role="tablist" aria-label="Vista">
+      <div className={`pb-der${guiaCel ? ' pb-der-guia' : ''}`}>
+        {!VER && !guiaCel && <div className="pb-seg pb-modo" role="tablist" aria-label="Vista">
           <button role="tab" aria-selected={modo === '2d'} onClick={() => setModo('2d')}>2D</button>
           <button role="tab" aria-selected={modo === 'plano'} onClick={() => setModo('plano')} title="El plano del piso, para guiarse como en un navegador">Plano</button>
           <button role="tab" aria-selected={modo === '3d'} onClick={() => setModo('3d')}>3D</button>
@@ -1205,7 +1231,7 @@ export default function App() {
           { id: 'mas', icono: 'mas', titulo: 'Acercar', onClick: () => vista()?.acercar() },
           { id: 'menos', icono: 'menos', titulo: 'Alejar', onClick: () => vista()?.alejar() },
           { id: 'centrar', icono: 'centrar', titulo: 'Centrar en el tótem', onClick: () => (pinVista ? vista()?.irA?.(pinVista.x, pinVista.y, 19.6) : vista()?.centrar()) },
-        ] : [
+        ] : columna([
           { id: 'mas', icono: 'mas', titulo: 'Acercar', onClick: () => vista()?.acercar() },
           { id: 'menos', icono: 'menos', titulo: 'Alejar', onClick: () => vista()?.alejar() },
           { id: 'centrar', icono: 'centrar', titulo: tramo ? 'Centrar en la persona' : 'Centrar el edificio', onClick: () => vista()?.centrar() },
@@ -1213,7 +1239,7 @@ export default function App() {
           { id: 'piso', texto: d.piso?.corto || 'PB', titulo: 'Cambiar de piso', on: pisosAbierto, onClick: () => setPisosAbierto((v) => !v) },
           // en el editor de OM3 el botón vuelve a abrir el panel sin clave (OM3 ya validó el permiso)
           ...(INSERTADO && !MODO_ADMIN ? [] : [{ id: 'admin', icono: 'ajustes', titulo: admin ? 'Salir de administración' : 'Administración', on: admin, onClick: () => (admin ? salirAdmin() : MODO_ADMIN ? setAdmin(true) : setPedirClave(true)) }]),
-        ]} />
+        ])} />
         {pisosAbierto && (
           <ul className="pb-leyenda pb-pisos" aria-label="Pisos">
             {[...(d.edificio?.pisos || [])].sort((a, b) => b.nivel - a.nivel).map((p) => (

@@ -2,9 +2,12 @@
 // (toque en la raya o en la flecha). En la computadora es una tarjeta que se minimiza con su botón.
 import { useEffect, useRef, useState } from 'react'
 import { Icono } from '../ui/mapa2d/Iconos.jsx'
+import { altoHojas } from './controlesGuia.js'
 
 const MINI = 88
 const esMovil = () => window.matchMedia('(max-width: 700px)').matches
+// hojas a la vista en el celular: la página guarda en --hoja-alto cuánto tapan desde abajo (los controles van encima)
+const vivas = new Set()
 
 export function Hoja({ clase, resumen, arrastrable = true, children }) {
   const [movil, setMovil] = useState(esMovil)
@@ -19,6 +22,20 @@ export function Hoja({ clase, resumen, arrastrable = true, children }) {
     window.addEventListener('resize', f)
     return () => window.removeEventListener('resize', f)
   }, [])
+
+  // en el celular, avisa a la página cuánto tapa (al abrir, arrastrar, subir, bajar o cerrar la hoja)
+  useEffect(() => {
+    const el = ref.current, app = el?.closest('.pb-app')
+    if (!movil || !app || typeof ResizeObserver === 'undefined') return
+    vivas.add(el)
+    const medir = () => app.style.setProperty('--hoja-alto', `${altoHojas([...vivas].map((h) => h.getBoundingClientRect()), window.innerHeight)}px`)
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    const t = setTimeout(medir, 250)   // la ficha entra con una animación que la mueve
+    window.addEventListener('resize', medir)
+    medir()
+    return () => { ro.disconnect(); clearTimeout(t); window.removeEventListener('resize', medir); vivas.delete(el); medir() }
+  }, [movil])
 
   const sheet = movil && arrastrable
   const alturas = () => ({ mini: MINI, medio: Math.round(window.innerHeight * 0.44), alto: Math.round(window.innerHeight * 0.84) })
