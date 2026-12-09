@@ -450,6 +450,7 @@ body { background: #E9EDF1; }
 /* ---------- ubicación libre del tótem (modo elegir, como Google Maps). Colores de OM3: naranja #F89A42, azul #003057.
    La punta del pin es el punto; la sombra es una elipse en el piso, fuera del flujo (no corre el anclaje del pin) */
 .pb-pin-gota { position: relative; z-index: 1; display: block; }
+.pb-elegir .pb-elegir-ajuste { color: #A85412; font-weight: 700; }
 .pb-pin-gota svg { display: block; filter: drop-shadow(0 2px 3px rgba(0, 48, 87, .3)); }
 .pb-pin-sombra { position: absolute; left: 50%; bottom: -5px; width: 22px; height: 8px; margin-left: -11px; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(0, 48, 87, .45), rgba(0, 48, 87, 0)); pointer-events: none; }

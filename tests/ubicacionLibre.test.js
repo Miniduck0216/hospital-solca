@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cargarDatos, usarGeo } from '../src/pb/datos.js'
 import { buscarRuta, indicaciones } from '../src/pb/ruta.js'
-import { coordDe, idCoord, idValido, leerModo, lugarLibre, mensajeElegido, pinDe, pisoDeId } from '../src/pb/elegir.js'
+import { caminable, coordDe, idCoord, idValido, leerModo, lugarLibre, mensajeElegido, pinDe, pisoDeId } from '../src/pb/elegir.js'
 
 const OM3 = 'https://dev-omniumportal.solcaquito.org.ec'
 
@@ -63,12 +63,13 @@ test('mapa-elegido de un punto libre lleva el id de coordenadas, x, y y el piso'
 
 test('dentro de un cuarto, el punto toma ese cuarto (la ruta sale por su puerta)', () => {
   // un consultorio con destino y alcanzable: su rótulo cae dentro
-  const a = d.ambientes.find((x) => x.nombre && x.dest && !x.personal && x.cat === 'consulta' && x.area > 9 && d.nav.alcanzable.has(d.nav.indice[x.id]))
+  const a = d.ambientes.find((x) => x.nombre && x.dest && !x.personal && x.cat === 'consulta' && x.area > 9 && d.nav.alcanzable.has(d.nav.indice[x.id]) && caminable(d, celda(x.lbl[0], x.lbl[1])))
   assert.ok(a)
   const l = lugarLibre(d, a.lbl[0], a.lbl[1], cercanos)
   assert.equal(l.local, a.id)
   assert.equal(l.ambiente, a.id)
   assert.match(l.nombre, /^(Junto a|En) /)
+  assert.equal(l.ajustado, false)
 })
 
 test('la ruta sale de un punto libre en el hall (celda libre más cercana) y el primer paso dice «desde aquí»', () => {
@@ -81,4 +82,55 @@ test('la ruta sale de un punto libre en el hall (celda libre más cercana) y el 
   assert.ok(Math.hypot(x0 - l.x, y0 - l.y) < 1.5, `empieza en ${x0},${y0}`)
   const pasos = indicaciones(d, r, l, { id: destino.id, nombre: destino.nombre })
   assert.match(pasos[0].texto, /^Sal desde aquí, junto a Puerta 1/)
+})
+
+// celda de un punto y ambiente de esa celda
+const celda = (x, y) => Math.round((y - d.nav.y0) / d.nav.res) * d.nav.w + Math.round((x - d.nav.x0) / d.nav.res)
+const tragaluz = d.ambientes.find((a) => a.nombre === 'Tragaluz')
+const qTragaluz = d.nav.indice[tragaluz.id]
+
+test('un punto dentro del Tragaluz de PB se acerca al pasillo más cercano y la tarjeta lo avisa', () => {
+  const [x, y] = tragaluz.lbl
+  assert.equal(caminable(d, celda(x, y)), false, 'el Tragaluz no es caminable')
+  const l = lugarLibre(d, x, y, cercanos)
+  assert.equal(l.ajustado, true)
+  assert.notDeepEqual([l.x, l.y], [x, y])
+  const j = celda(l.x, l.y)
+  assert.equal(d.nav.banda[j], 1, 'queda en la franja de paso')
+  assert.notEqual(d.nav.cuarto[j], qTragaluz)
+  assert.ok(Math.hypot(l.x - x, l.y - y) < 15, 'el pasillo está cerca')
+  assert.equal(l.id, idCoord('PB', l.x, l.y), 'el id es el del punto ajustado')
+  assert.equal(mensajeElegido(l, 0).ajustado, true)
+})
+
+test('la ruta desde un punto puesto en el Tragaluz no atraviesa el bloque', () => {
+  const l = lugarLibre(d, tragaluz.lbl[0], tragaluz.lbl[1], cercanos)
+  const destino = d.ambientes.find((a) => a.id === 'a4')   // Farmacia
+  const r = buscarRuta(d, [l.x, l.y], destino.dest, [l.local, destino.id])
+  assert.ok(r && r.pts.length > 1, 'hay ruta')
+  // cada 10 cm de la línea: nunca dentro del Tragaluz ni sobre un muro
+  for (let i = 1; i < r.pts.length; i++) {
+    const [ax, ay] = r.pts[i - 1], [bx, by] = r.pts[i]
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.1))
+    for (let k = 0; k <= n; k++) {
+      const j = celda(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n)
+      assert.notEqual(d.nav.cuarto[j], qTragaluz, `tramo ${i} dentro del Tragaluz`)
+    }
+  }
+})
+
+test('un punto sobre un muro también se ajusta; uno en el pasillo queda donde está', () => {
+  // una celda de muro (no libre) junto a la franja de paso, cerca de la Puerta 1
+  const { w, res, x0, y0 } = d.nav
+  let muro = -1
+  for (let j = celda(puerta1.x, puerta1.y), r = 0; r < 400 && muro < 0; r++) {
+    for (const k of [j + r, j - r, j + r * w, j - r * w]) if (k >= 0 && !d.nav.celdas[k]) { muro = k; break }
+  }
+  assert.ok(muro >= 0)
+  const mx = x0 + (muro % w) * res, my = y0 + Math.floor(muro / w) * res
+  const l = lugarLibre(d, mx, my, cercanos)
+  assert.equal(l.ajustado, true)
+  assert.ok(caminable(d, celda(l.x, l.y)))
+  const p = lugarLibre(d, puerta1.x + 1, puerta1.y + 0.5, cercanos)
+  assert.equal(p.ajustado, false)
 })

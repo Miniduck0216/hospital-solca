@@ -113,7 +113,7 @@ export function numeroPiso(pisoId, nivel) {
  */
 export function mensajeElegido(lugar, nivel) {
   // un punto libre va con su id de coordenadas («PB@12.35,-4.1»), x e y en metros del piso y el id del piso
-  if (lugar.libre) return { tipo: 'mapa-elegido', id: lugar.id, nombre: lugar.nombre, piso: numeroPiso(lugar.piso, nivel), x: lugar.x, y: lugar.y, pisoId: lugar.piso, libre: true }
+  if (lugar.libre) return { tipo: 'mapa-elegido', id: lugar.id, nombre: lugar.nombre, piso: numeroPiso(lugar.piso, nivel), x: lugar.x, y: lugar.y, pisoId: lugar.piso, libre: true, ...(lugar.ajustado ? { ajustado: true } : {}) }
   // las entradas llevan su piso en el nombre de la guía («Acceso 2 (PB)»): a OM3 va el nombre sin él (etiqueta)
   return { tipo: 'mapa-elegido', id: idGlobal(lugar.piso, lugar.local ?? lugar.id), nombre: lugar.etiqueta || lugar.nombre, piso: numeroPiso(lugar.piso, nivel) }
 }
@@ -167,16 +167,28 @@ export function lugarLibre(d, x, y, cercanos = []) {
   x = Math.round(x * 100) / 100; y = Math.round(y * 100) / 100
   const piso = d?.piso?.id || 'PB'
   const nav = d?.nav
-  let amb = null
-  if (nav?.cuarto && Number.isFinite(nav.res)) {
-    const cx = Math.round((x - nav.x0) / nav.res), cy = Math.round((y - nav.y0) / nav.res)
-    if (cx >= 0 && cy >= 0 && cx < nav.w && cy < nav.h) {
-      const q = nav.cuarto[cy * nav.w + cx]
-      if (q) amb = d.ambientes?.[q - 1] || null
+  // sobre un muro o dentro de un bloque sin acceso (Tragaluz, columnas, ductos, áreas del personal): el punto se
+  // acerca al piso libre y caminable más cercano conectado a la red de rutas. Así la ruta nunca sale atravesando un bloque
+  let ajustado = false
+  if (nav?.celdas && Number.isFinite(nav.res)) {
+    const j = celdaDe(nav, x, y)
+    if (j < 0 || !caminable(d, j)) {
+      const k = caminableMasCercana(d, x, y)
+      if (k >= 0) {
+        x = Math.round((nav.x0 + (k % nav.w) * nav.res) * 100) / 100
+        y = Math.round((nav.y0 + Math.floor(k / nav.w) * nav.res) * 100) / 100
+        ajustado = true
+      }
     }
   }
+  let amb = null
+  if (nav?.cuarto && Number.isFinite(nav.res)) {
+    const j = celdaDe(nav, x, y)
+    const q = j >= 0 ? nav.cuarto[j] : 0
+    if (q) amb = d.ambientes?.[q - 1] || null
+  }
   const q = amb ? nav.indice?.[amb.id] : 0
-  const local = amb && q && (!nav.alcanzable || nav.alcanzable.has(q)) ? amb.id : ''
+  const local = amb && q && !amb.personal && (!nav.alcanzable || nav.alcanzable.has(q)) ? amb.id : ''
   // el lugar con nombre más cercano (las entradas en su punto; los ambientes en su rótulo)
   let ref = null, dRef = Infinity
   for (const l of cercanos) {
@@ -191,6 +203,57 @@ export function lugarLibre(d, x, y, cercanos = []) {
   return {
     id: idCoord(piso, x, y), local, nombre, etiqueta: nombre, x, y, lbl: [x, y], piso,
     pisoCorto: d?.piso?.corto || piso, pisoNombre: d?.piso?.nombre || piso, libre: true, ambiente: amb?.id || null,
-    cerca: ref ? (ref.local ?? ref.id) : null,
+    cerca: ref ? (ref.local ?? ref.id) : null, ajustado,
   }
+}
+
+// celda de la rejilla de un punto (índice) o -1 si cae fuera
+function celdaDe(nav, x, y) {
+  const cx = Math.round((x - nav.x0) / nav.res), cy = Math.round((y - nav.y0) / nav.res)
+  return cx >= 0 && cy >= 0 && cx < nav.w && cy < nav.h ? cy * nav.w + cx : -1
+}
+
+/**
+ * ¿Se puede estar en esta celda y salir caminando por la red de rutas? Piso libre de la franja de paso del público, o el
+ * interior de un ambiente que da a ella y no es del personal (la ruta sale por su puerta). Un muro, un bloque cerrado
+ * (Tragaluz, columnas, ductos) o un área del personal, no.
+ */
+export function caminable(d, j) {
+  const nav = d.nav
+  if (!nav.celdas[j]) return false
+  if (nav.banda?.[j] === 1) return true
+  const q = nav.cuarto?.[j]
+  const a = q ? d.ambientes?.[q - 1] : null
+  return !!a && !a.personal && (!nav.alcanzable || nav.alcanzable.has(q))
+}
+
+/**
+ * Celda de la franja de paso más cercana a un punto (en línea recta: el punto puede estar dentro de un bloque cerrado),
+ * con al menos 40 cm hasta el muro si la hay a menos de 1 m más; -1 si no hay ninguna a menos de 40 m.
+ */
+export function caminableMasCercana(d, x, y) {
+  const nav = d.nav
+  const { w, h, res } = nav
+  const fx = (x - nav.x0) / res, fy = (y - nav.y0) / res
+  const cx = Math.round(fx), cy = Math.round(fy)
+  const holgura = (j) => !nav.dMuro || nav.dMuro[j] >= 40
+  let mejor = -1, dMejor = Infinity, mejorH = -1, dMejorH = Infinity
+  const R = Math.ceil(40 / res)
+  for (let r = 0; r <= R; r++) {
+    // los anillos siguientes ya quedan más lejos que lo encontrado (con holgura, o sin ella si no hay a menos de 1 m)
+    if ((r - 1) * res > Math.min(dMejorH, dMejor + 1)) break
+    for (let ey = cy - r; ey <= cy + r; ey++) {
+      if (ey < 0 || ey >= h) continue
+      const borde = ey === cy - r || ey === cy + r
+      for (let ex = cx - r; ex <= cx + r; ex += borde ? 1 : 2 * r || 1) {
+        if (ex < 0 || ex >= w) continue
+        const j = ey * w + ex
+        if (nav.banda?.[j] !== 1 || !nav.celdas[j]) continue
+        const dd = Math.hypot(ex - fx, ey - fy) * res
+        if (dd < dMejor) { dMejor = dd; mejor = j }
+        if (dd < dMejorH && holgura(j)) { dMejorH = dd; mejorH = j }
+      }
+    }
+  }
+  return mejorH >= 0 && dMejorH <= dMejor + 1 ? mejorH : mejor
 }

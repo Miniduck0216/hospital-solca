@@ -1023,6 +1023,7 @@ export default function App() {
           <b>Toque el lugar donde está el tótem</b>
           <small className="pb-elegir-ayuda">Puede ser cualquier punto del plano, en cualquier piso. Arrastre el pin para moverlo.</small>
           {elegido && <small>Elegido: {elegido.libre ? `${elegido.nombre} (${elegido.pisoCorto})` : elegido.nombre}</small>}
+          {elegido?.ajustado && <small className="pb-elegir-ajuste" role="alert">Se ajustó al pasillo más cercano: ahí no se puede estar (muro o bloque sin acceso).</small>}
           {modo === '3d' && <small className="pb-elegir-3d">Para elegir, use la vista <button className="btn-claro mini" onClick={() => setModo('2d')}>2D</button></small>}
         </div>
       )}
