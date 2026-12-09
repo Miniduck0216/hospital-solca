@@ -28,7 +28,8 @@ export function leerModo(busqueda = '') {
 }
 
 /** id de lugar aceptable en ?marcar= o en mapa-marcar (a12, P1:a12, entrada-puerta-1, SB:L-x1); si no, null. */
-export const idValido = (id) => (typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,79}$/.test(id) ? id : null)
+// (o un punto libre del plano: PB@12.35,-4.1, ver coordDe)
+export const idValido = (id) => (typeof id === 'string' && (/^[A-Za-z0-9][A-Za-z0-9:_.-]{0,79}$/.test(id) || !!coordDe(id)) ? id : null)
 
 /**
  * Pin del lugar marcado: { id, piso, x, y, texto }. Las entradas y los puntos van en su sitio; un ambiente, en el
@@ -40,7 +41,8 @@ export function pinDe(lugar, texto = 'Tótem') {
   if (!lugar || !Number.isFinite(lugar.x) || !Number.isFinite(lugar.y)) return null
   const enRotulo = !lugar.entrada && Array.isArray(lugar.lbl) && Number.isFinite(lugar.lbl[0]) && Number.isFinite(lugar.lbl[1])
   const [x, y] = enRotulo ? lugar.lbl : [lugar.x, lugar.y]
-  return { id: lugar.id, piso: lugar.piso, x, y, texto }
+  // un punto libre lleva aparte el ambiente donde cae (amb); en los demás es el del id
+  return { id: lugar.id, piso: lugar.piso, x, y, texto, ...(lugar.libre ? { amb: lugar.ambiente || null } : {}) }
 }
 
 // id de un lugar en todo el edificio: los de la planta baja quedan igual (a47, entrada-puerta-1: los usa OM3);
@@ -87,8 +89,8 @@ export function origenesSinDestino(d) {
   return salida
 }
 
-/** Piso del id de un lugar: «P1:a12» → P1; sin prefijo, PB. */
-export const pisoDeId = (id) => String(id || '').match(/^([A-Z0-9]{1,3}):/)?.[1] || 'PB'
+/** Piso del id de un lugar: «P1:a12» → P1, «P1@3,4» → P1; sin prefijo, PB. */
+export const pisoDeId = (id) => String(id || '').match(/^([A-Z0-9]{1,3})[:@]/)?.[1] || 'PB'
 
 /**
  * Número de piso como lo usa OM3: SB -1, PB 0, P1 1, P2 2…; si el id no sigue esa forma, el nivel del edificio.
@@ -110,6 +112,8 @@ export function numeroPiso(pisoId, nivel) {
  * @param {number} [nivel]
  */
 export function mensajeElegido(lugar, nivel) {
+  // un punto libre va con su id de coordenadas («PB@12.35,-4.1»), x e y en metros del piso y el id del piso
+  if (lugar.libre) return { tipo: 'mapa-elegido', id: lugar.id, nombre: lugar.nombre, piso: numeroPiso(lugar.piso, nivel), x: lugar.x, y: lugar.y, pisoId: lugar.piso, libre: true }
   // las entradas llevan su piso en el nombre de la guía («Acceso 2 (PB)»): a OM3 va el nombre sin él (etiqueta)
   return { tipo: 'mapa-elegido', id: idGlobal(lugar.piso, lugar.local ?? lugar.id), nombre: lugar.etiqueta || lugar.nombre, piso: numeroPiso(lugar.piso, nivel) }
 }
@@ -124,4 +128,69 @@ export function mensajeElegido(lugar, nivel) {
  */
 export function mensajeDestino(id, lugar, nivel) {
   return { ...mensajeElegido(lugar, nivel), tipo: 'mapa-destino', ...(id ? { id } : {}) }
+}
+
+// ---------- ubicación libre (como en Google Maps): un punto cualquiera del plano, no solo un lugar con nombre
+// El id lleva el piso y las coordenadas en metros del piso: «PB@12.35,-4.1», «P1@3,20.5». Sirve igual que el id de un
+// lugar en ?origen=, ?marcar=, mapa-ir y mapa-marcar; la ruta sale de la celda libre más cercana al punto.
+const RE_COORD = /^([A-Z0-9]{1,3})@(-?\d{1,4}(?:\.\d{1,3})?),(-?\d{1,4}(?:\.\d{1,3})?)$/
+
+/** «PB@12.35,-4.1» → { piso: 'PB', x: 12.35, y: -4.1 }; si no es una coordenada, null. */
+export function coordDe(id) {
+  const m = typeof id === 'string' ? id.match(RE_COORD) : null
+  return m ? { piso: m[1], x: Number(m[2]), y: Number(m[3]) } : null
+}
+
+/** id de un punto libre: el piso y las coordenadas redondeadas al centímetro («PB@12.35,-4.1»). */
+export function idCoord(piso, x, y) {
+  const r = (v) => String(Math.round(v * 100) / 100)
+  return `${piso}@${r(x)},${r(y)}`
+}
+
+// a menos de esto (en metros) de un lugar con nombre, el punto se nombra «Junto a» ese lugar aunque caiga en un hall
+const JUNTO = 3
+
+/**
+ * Lugar de un punto libre del plano, con la forma de los lugares de la guía (sirve de origen y de lugar marcado).
+ * - local: el ambiente donde cae el punto, si se sale de él caminando (la ruta sale por su puerta); si no, ''.
+ * - nombre: «Junto a <lugar>» (el lugar con nombre más cercano) o «En <ambiente>» si cae dentro de uno con nombre y
+ *   no hay un lugar a menos de 3 m.
+ * @param {object} d datos del piso (nav, ambientes, piso)
+ * @param {number} x
+ * @param {number} y
+ * @param {{ nombre: string, x: number, y: number, lbl?: number[], entrada?: boolean, local?: string, id?: string }[]} cercanos
+ *   lugares con nombre del mismo piso
+ */
+export function lugarLibre(d, x, y, cercanos = []) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+  // al centímetro, como el id: lo que se guarda en OM3 y lo que se dibuja es el mismo punto
+  x = Math.round(x * 100) / 100; y = Math.round(y * 100) / 100
+  const piso = d?.piso?.id || 'PB'
+  const nav = d?.nav
+  let amb = null
+  if (nav?.cuarto && Number.isFinite(nav.res)) {
+    const cx = Math.round((x - nav.x0) / nav.res), cy = Math.round((y - nav.y0) / nav.res)
+    if (cx >= 0 && cy >= 0 && cx < nav.w && cy < nav.h) {
+      const q = nav.cuarto[cy * nav.w + cx]
+      if (q) amb = d.ambientes?.[q - 1] || null
+    }
+  }
+  const q = amb ? nav.indice?.[amb.id] : 0
+  const local = amb && q && (!nav.alcanzable || nav.alcanzable.has(q)) ? amb.id : ''
+  // el lugar con nombre más cercano (las entradas en su punto; los ambientes en su rótulo)
+  let ref = null, dRef = Infinity
+  for (const l of cercanos) {
+    if (!l?.nombre) continue
+    const [lx, ly] = !l.entrada && Array.isArray(l.lbl) ? l.lbl : [l.x, l.y]
+    const dd = Math.hypot(lx - x, ly - y)
+    if (dd < dRef) { dRef = dd; ref = l }
+  }
+  const dentro = amb && amb.nombre && !amb.personal ? amb.nombre : null
+  // (las entradas llevan el piso en su nombre de la guía: va su etiqueta, sin él)
+  const nombre = ref && (dRef <= JUNTO || !dentro) ? `Junto a ${ref.etiqueta || ref.nombre}` : dentro ? `En ${dentro}` : 'Punto del plano'
+  return {
+    id: idCoord(piso, x, y), local, nombre, etiqueta: nombre, x, y, lbl: [x, y], piso,
+    pisoCorto: d?.piso?.corto || piso, pisoNombre: d?.piso?.nombre || piso, libre: true, ambiente: amb?.id || null,
+    cerca: ref ? (ref.local ?? ref.id) : null,
+  }
 }

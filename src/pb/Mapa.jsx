@@ -30,6 +30,8 @@ const VELOCIDAD_FLECHA = 3.6
 const RUTA_PENDIENTE = '#9DB8EE'
 const esPlano = (a) => !!PLANO[a.cat] || (!a.nombre && a.area >= 30)
 const TINTA_RUTA = '#1E2A4A'
+// pin del tótem (elegir y ver, dentro de OM3): con los colores de OM3, naranja con el punto azul marino
+const PIN_SVG = '<svg width="34" height="46" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z" fill="#F89A42" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5.2" fill="#003057"/></svg>'
 
 // Con el mapa inclinado, un punto a h metros de altura se ve h·sen(inclinación)/(metros por píxel) más arriba que su
 // pie. Los rótulos y los íconos de los bloques se suben eso para quedar sobre el techo (y no por debajo, en el piso).
@@ -170,7 +172,7 @@ async function imagenesPines(map, lista, vivo) {
   }
 }
 
-export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, origen, destino, pin = null, foco, hover, onElegir, onHover, lugaresIcono, pick = false, onPick, recorrer = false, pausa = false, onFinRecorrer, onAvance, desde, trazo = null, plano = false }, fwd) {
+export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, origen, destino, pin = null, foco, hover, onElegir, onHover, lugaresIcono, pick = false, onPick, recorrer = false, pausa = false, onFinRecorrer, onAvance, desde, trazo = null, plano = false, libre = false, onLibre }, fwd) {
   const ref = useRef(null)
   const mapa = useRef(null)
   const [listo, setListo] = useState(false)
@@ -178,7 +180,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
   const listoRef = useRef(false)
   useEffect(() => { listoRef.current = listo }, [listo])
   const cb = useRef({})
-  cb.current = { onElegir, onHover, onPick, pick, onFinRecorrer, onAvance, desde, pausa, plano, onSeguir, foco, pin }
+  cb.current = { onElegir, onHover, onPick, pick, onFinRecorrer, onAvance, desde, pausa, plano, onSeguir, foco, pin, libre, onLibre }
   const marcas = useRef([])
   const marcasRuta = useRef([])
   const marcaPin = useRef(null)   // pin «Tótem» de los modos elegir y ver
@@ -423,6 +425,8 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       map.on('mouseout', soltar)
       map.on('click', (e) => {
         if (cb.current.pick) return
+        // ubicación libre (elegir el lugar del tótem): vale cualquier punto del plano, no solo un lugar con nombre
+        if (cb.current.libre) { const [x, y] = dePlano(e.lngLat.lng, e.lngLat.lat); cb.current.onLibre?.(x, y); return }
         // modo ligero: un ícono de lugar bajo el dedo gana al cuarto donde está
         const p = LIGERO && map.queryRenderedFeatures(e.point, { layers: ['pines', 'pines-techo'] })[0]
         if (p) { cb.current.onElegir?.(p.properties.id, null); return }
@@ -537,23 +541,64 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     for (const a of d.ambientes) map.setFeatureState({ source: 'ambientes', id: Number(a.id.slice(1)) }, { destino: !!destino && destino.id === a.id })
   }, [listo, destino, d])
 
-  // ---------- pin «Tótem» (modos elegir y ver): el lugar marcado, con su nombre encima; no se puede tocar
+  // ---------- pin «Tótem» (modos elegir y ver): el lugar marcado, con su nombre encima. En elegir (libre) cae con un
+  // rebote al fijarlo y se puede arrastrar a otro punto; en ver no se puede tocar
   useEffect(() => {
     const map = mapa.current
     if (!map || !listo || !map.getSource('ambientes') || !pin) return
     const el = document.createElement('div')
-    el.className = 'pb-marca-totem'
-    el.innerHTML = `<span class="pb-marca-totem-t"></span><svg width="34" height="46" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z" fill="${AZUL}" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5.2" fill="#fff"/></svg>`
+    el.className = `pb-marca-totem${libre ? ' libre cae' : ''}`
+    el.innerHTML = `<span class="pb-marca-totem-t"></span><span class="pb-pin-gota">${PIN_SVG}</span><span class="pb-pin-sombra" aria-hidden="true"></span>`
     el.firstChild.textContent = pin.texto
-    const mk = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(aLonLat(pin.x, pin.y)).addTo(map)
-    // dentro de un cuarto el pin va sobre su techo, como los íconos (en una entrada queda en el piso)
-    const amb = (d.ambientes || []).find((a) => a.id === String(pin.id).split(':').pop())
+    if (libre) {
+      el.title = 'Arrastre el pin o toque otro punto del plano'
+      el.addEventListener('animationend', (e) => { if (e.target === el.querySelector('.pb-pin-gota')) el.classList.remove('cae') })
+    }
+    const mk = new maplibregl.Marker({ element: el, anchor: 'bottom', draggable: libre }).setLngLat(aLonLat(pin.x, pin.y)).addTo(map)
+    if (libre) {
+      mk.on('dragstart', () => el.classList.add('arrastrando'))
+      mk.on('dragend', () => {
+        el.classList.remove('arrastrando')
+        const ll = mk.getLngLat()
+        const [x, y] = dePlano(ll.lng, ll.lat)
+        cb.current.onLibre?.(x, y)
+      })
+    }
+    // dentro de un cuarto el pin va sobre su techo, como los íconos (en una entrada queda en el piso). El pin libre
+    // queda en el piso: su punta marca el punto exacto (y al arrastrarlo no se corre)
+    const amb = libre ? null : (d.ambientes || []).find((a) => a.id === (pin.amb !== undefined ? pin.amb : String(pin.id).split(':').pop()))
     mk._sobreTecho = !!amb?.pg?.length && !esPlano(amb)
     marcaPin.current = mk
     alzarSobreTechos(map, [mk], true)
     return () => { mk.remove(); if (marcaPin.current === mk) marcaPin.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listo, pin?.id, pin?.x, pin?.y, pin?.texto])
+  }, [listo, pin?.id, pin?.x, pin?.y, pin?.texto, libre])
+
+  // ---------- pin que sigue al cursor (elegir, ubicación libre): rebota sobre su sombra hasta que se toca el plano
+  useEffect(() => {
+    const map = mapa.current
+    if (!map || !listo || !libre) return
+    const el = document.createElement('div')
+    el.className = 'pb-pin-cursor'
+    el.setAttribute('aria-hidden', 'true')
+    el.innerHTML = `<span class="pb-pin-gota">${PIN_SVG}</span><span class="pb-pin-sombra"></span>`
+    const mk = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+    let puesto = false
+    const canvas = map.getCanvas()
+    const mover = (e) => {
+      // sobre el pin fijo o mientras se arrastra el mapa o el pin, no se muestra
+      const arrastra = map.isMoving() && e.originalEvent?.buttons
+      if (arrastra) { el.classList.add('oculto'); return }
+      el.classList.remove('oculto')
+      mk.setLngLat(e.lngLat)
+      if (!puesto) { mk.addTo(map); puesto = true }
+      canvas.style.cursor = 'none'
+    }
+    const salir = () => { el.classList.add('oculto'); canvas.style.cursor = '' }
+    map.on('mousemove', mover)
+    map.on('mouseout', salir)
+    return () => { map.off('mousemove', mover); map.off('mouseout', salir); mk.remove(); canvas.style.cursor = '' }
+  }, [listo, libre])
 
   // ---------- ruta (línea quieta) y marcas de inicio / fin
   useEffect(() => {

@@ -444,8 +444,44 @@ body { background: #E9EDF1; }
 /* pin «Tótem» (modos elegir y ver): gota azul con el nombre encima; no se puede tocar */
 .pb-marca-totem { display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; }
 .pb-marca-totem svg { display: block; filter: drop-shadow(0 2px 3px rgba(20, 30, 45, .35)); }
-.pb-marca-totem-t { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #14181F; color: #fff; font: 800 .8rem/1.3 var(--m-fuente, "Nunito Sans", system-ui, sans-serif); white-space: nowrap; box-shadow: 0 2px 6px rgba(20, 30, 45, .3); }
+.pb-marca-totem-t { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #003057; color: #fff; font: 800 .8rem/1.3 var(--m-fuente, "Nunito Sans", system-ui, sans-serif); white-space: nowrap; box-shadow: 0 2px 6px rgba(20, 30, 45, .3); }
 .pb-mapa .maplibregl-marker.pb-marca-totem { z-index: 6; }
+
+/* ---------- ubicación libre del tótem (modo elegir, como Google Maps). Colores de OM3: naranja #F89A42, azul #003057.
+   La punta del pin es el punto; la sombra es una elipse en el piso, fuera del flujo (no corre el anclaje del pin) */
+.pb-pin-gota { position: relative; z-index: 1; display: block; }
+.pb-pin-gota svg { display: block; filter: drop-shadow(0 2px 3px rgba(0, 48, 87, .3)); }
+.pb-pin-sombra { position: absolute; left: 50%; bottom: -5px; width: 22px; height: 8px; margin-left: -11px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 48, 87, .45), rgba(0, 48, 87, 0)); pointer-events: none; }
+.pb-marca-totem.libre { pointer-events: auto; cursor: grab; }
+.pb-marca-totem.libre.arrastrando { cursor: grabbing; }
+.pb-marca-totem.libre.arrastrando .pb-pin-gota { transform: translateY(-12px); transition: transform .15s ease-out; }
+.pb-marca-totem.libre.arrastrando .pb-pin-sombra { transform: scale(.55); opacity: .6; transition: transform .15s, opacity .15s; }
+/* al fijarlo: cae desde arriba, rebota un poco y la sombra crece hasta su tamaño */
+.pb-marca-totem.cae .pb-pin-gota { animation: pin-cae .55s cubic-bezier(.3, .7, .4, 1) both; }
+.pb-marca-totem.cae .pb-pin-sombra { animation: pin-sombra-cae .55s ease-out both; }
+.pb-marca-totem.cae .pb-marca-totem-t { animation: pin-rotulo .35s .35s ease-out both; }
+@keyframes pin-cae {
+  0% { transform: translateY(-46px); opacity: 0; }
+  20% { opacity: 1; }
+  55% { transform: translateY(0) scale(1.06, .9); }
+  72% { transform: translateY(-9px) scale(1); }
+  88% { transform: translateY(0) scale(1.03, .96); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes pin-sombra-cae { 0% { transform: scale(.3); opacity: 0; } 55% { transform: scale(1.15); opacity: 1; } 72% { transform: scale(.8); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes pin-rotulo { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* pin que sigue al cursor: salta sobre su sombra, que se achica cuando sube y crece cuando baja */
+.pb-mapa .maplibregl-marker.pb-pin-cursor { z-index: 7; pointer-events: none; }
+.pb-pin-cursor .pb-pin-gota { animation: pin-salta .9s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+.pb-pin-cursor .pb-pin-gota svg { opacity: .92; }
+.pb-pin-cursor .pb-pin-sombra { animation: pin-sombra .9s cubic-bezier(.45, 0, .55, 1) infinite alternate; }
+.pb-pin-cursor.oculto { visibility: hidden; }
+@keyframes pin-salta { from { transform: translateY(-14px); } to { transform: translateY(0); } }
+@keyframes pin-sombra { from { transform: scale(.5); opacity: .45; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .pb-pin-cursor .pb-pin-gota, .pb-pin-cursor .pb-pin-sombra, .pb-marca-totem.cae .pb-pin-gota, .pb-marca-totem.cae .pb-pin-sombra, .pb-marca-totem.cae .pb-marca-totem-t { animation: none; }
+}
 
 /* modo ver (vista previa de solo lectura): solo el mapa, el pin y el zoom */
 .pb-app.solo-ver .pb-3d-ctrl, .pb-app.solo-ver .pb-3d-abrir { display: none !important; }
