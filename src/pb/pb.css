@@ -600,3 +600,22 @@ body { background: #E9EDF1; }
 .goo-buscador:not(.gris).brota:not(.sin-goo) .pb-lista button { background: color-mix(in srgb, var(--guia) 12%, #fff); }
 .pb-app .barra-buscar { background: var(--guia-barra, rgba(30, 42, 74, .05)); color: var(--guia-barra-tinta, var(--m-tinta)); }
 .pb-app .barra-buscar:hover { background: var(--guia-barra, rgba(30, 42, 74, .09)); filter: brightness(.97); }
+
+/* celular del modo guía (la página del QR): 2D, Plano, acercar, alejar, centrar y el piso en una sola columna angosta
+   pegada a la derecha. Va entre la barra de arriba (--col-bajo) y la hoja de la ruta o la ficha (--hoja-alto); las
+   dos las mide la página. Los botones se achican si el alto no alcanza y, si ni así caben (hoja subida del todo), se
+   ocultan. Seis botones, seis separaciones de 3 px, la raya de 1 px y 8 px de margen: 27 px fijos. */
+.pb-app.guia-cel .pb-der.pb-der-guia {
+  top: calc(var(--col-bajo, 76px) + 10px);
+  bottom: max(calc(var(--hoja-alto, 0px) + 10px), calc(30px + env(safe-area-inset-bottom)));   /* sin hoja, sobre los créditos del mapa */
+  right: max(10px, env(safe-area-inset-right));
+  width: 50px; gap: 0; justify-content: flex-end; container-type: size; pointer-events: none;
+}
+.pb-der-guia > * { pointer-events: auto; }
+.pb-der-guia .dock { padding: 4px; gap: 3px; border-radius: 16px; }
+.pb-der-guia .dock-btn { width: 42px; height: clamp(30px, calc((100cqh - 27px) / 6), 42px); border-radius: 11px; }
+.pb-der-guia .dock-btn.vista b { font-size: .7rem; }
+.pb-der-guia .dock-raya { flex: none; height: 1px; margin: 0 6px; background: var(--m-linea); }
+/* el menú de pisos se abre a la izquierda de la columna, alineado abajo con el botón del piso */
+.pb-der-guia .pb-pisos { position: absolute; right: calc(100% + 8px); bottom: 0; width: max-content; max-width: calc(100vw - 80px); max-height: 100cqh; overflow: auto; }
+@container (max-height: 206px) { .pb-der-guia > * { visibility: hidden; pointer-events: none; } }

@@ -68,8 +68,8 @@ export function Dock({ items, vertical = true }) {
   }
   return (
     <div ref={caja} className={`dock${vertical ? ' vertical' : ''}`} onPointerLeave={() => setSobre(null)}>
-      {items.map((it, i) => (
-        <button key={it.id} className={`dock-btn${it.on ? ' on' : ''}${sobre === i ? ' sobre' : ''}${sobre !== null && Math.abs(sobre - i) === 1 ? ' vecino' : ''}`}
+      {items.map((it, i) => it.raya ? <span key={it.id} className="dock-raya" aria-hidden="true" /> : (
+        <button key={it.id} className={`dock-btn${it.clase ? ` ${it.clase}` : ''}${it.on ? ' on' : ''}${sobre === i ? ' sobre' : ''}${sobre !== null && Math.abs(sobre - i) === 1 ? ' vecino' : ''}`}
           onPointerEnter={(e) => entrar(i, e)} onFocus={(e) => entrar(i, e)} onBlur={() => setSobre(null)} onClick={it.onClick} aria-label={it.titulo} aria-pressed={it.on ?? undefined}>
           {it.texto ? <b>{it.texto}</b> : <Icono nombre={it.icono} size={19} grosor={2} />}
         </button>
