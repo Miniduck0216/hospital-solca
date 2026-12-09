@@ -21,7 +21,7 @@ import { CambioPiso } from './CambioPiso.jsx'
 import { Icono, Insignia } from '../ui/mapa2d/Iconos.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 import { TapReveal } from './TapReveal.jsx'
-import { idGlobal, idValido, leerModo, lugarDestino, mensajeDestino, mensajeElegido, origenesSinDestino, pinDe, pisoDeId } from './elegir.js'
+import { avisadorActividad, idGlobal, idValido, leerModo, lugarDestino, mensajeDestino, mensajeElegido, origenesSinDestino, pinDe, pisoDeId } from './elegir.js'
 
 const Vista3D = lazy(() => import('./Vista3D.jsx').then((m) => ({ default: m.Vista3D })))
 
@@ -661,6 +661,7 @@ export default function App() {
   // { tipo: 'mapa-config', cambios }: configuración publicada nueva (nombres, lugares, pasos); ver configNueva
   // El mapa responde { tipo: 'mapa-listo' } al cargar el primer piso y { tipo: 'mapa-pisos-listos' } con todos, y
   // { tipo: 'mapa-destino', id, nombre, piso } al trazar la ruta de un mapa-ir (id: el de destino o el elegido de destinos)
+  // y { tipo: 'mapa-actividad' } mientras el paciente lo usa (ver avisarActividad)
   const [pedido, setPedido] = useState(null)
   const reiniciarRef = useRef(() => {})
   useEffect(() => {
@@ -676,6 +677,25 @@ export default function App() {
     window.addEventListener('message', alRecibir)
     return () => window.removeEventListener('message', alRecibir)
   }, [])
+  // { tipo: 'mapa-actividad' }: el paciente usa el mapa. Sus toques no le llegan a OM3 (el mapa es un iframe) y la
+  // sesión del tótem se cerraba por inactividad con el mapa en pantalla. Se avisa con cada toque o tecla y, mientras
+  // el personaje camina la ruta (sin toques), cada pocos segundos. Como mucho un aviso cada 5 s (avisadorActividad).
+  const avisarActividad = useMemo(
+    () => (PADRE_TOTEM ? avisadorActividad((m) => window.parent.postMessage(m, PADRE_TOTEM)) : null),
+    [],
+  )
+  useEffect(() => {
+    if (!avisarActividad) return
+    const eventos = ['pointerdown', 'keydown', 'wheel']
+    eventos.forEach((n) => window.addEventListener(n, avisarActividad, { capture: true, passive: true }))
+    return () => eventos.forEach((n) => window.removeEventListener(n, avisarActividad, { capture: true }))
+  }, [avisarActividad])
+  useEffect(() => {
+    if (!avisarActividad || !(recorrer || transicion)) return
+    avisarActividad()
+    const t = setInterval(avisarActividad, 5000)
+    return () => clearInterval(t)
+  }, [avisarActividad, recorrer, transicion])
   // { tipo: 'mapa-config', cambios }: OM3 publicó otra configuración (se guardó el editor del mapa). Se aplica sin
   // recargar la página ni mover la cámara, pero no en medio de una ruta: espera a que el paciente termine (sin
   // destino ni recorrido, como queda tras mapa-reiniciar). Primero el piso a la vista; los demás, en reposo.

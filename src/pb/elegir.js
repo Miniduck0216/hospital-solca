@@ -125,3 +125,24 @@ export function mensajeElegido(lugar, nivel) {
 export function mensajeDestino(id, lugar, nivel) {
   return { ...mensajeElegido(lugar, nivel), tipo: 'mapa-destino', ...(id ? { id } : {}) }
 }
+
+/** Cada cuánto, como mucho, el mapa del tótem avisa a OM3 que el paciente lo está usando. */
+export const AVISO_ACTIVIDAD_MS = 5000
+
+/**
+ * Aviso de uso para el tótem de OM3: { tipo: 'mapa-actividad' }. Los toques dentro del mapa (un iframe) no le llegan
+ * a OM3, que contaba al paciente como ausente aunque estuviera usando el mapa: a los dos minutos salía «¿Sigue ahí?»
+ * y la sesión se cerraba con el mapa en pantalla. Devuelve la función que se llama con cada toque, tecla o paso del
+ * recorrido; manda como mucho un aviso cada `cada` ms.
+ * @param {(mensaje: { tipo: 'mapa-actividad' }) => void} enviar
+ * @param {{ cada?: number, ahora?: () => number }} [opciones]
+ */
+export function avisadorActividad(enviar, { cada = AVISO_ACTIVIDAD_MS, ahora = Date.now } = {}) {
+  let ultimo = -Infinity
+  return () => {
+    const t = ahora()
+    if (t - ultimo < cada) return
+    ultimo = t
+    enviar({ tipo: 'mapa-actividad' })
+  }
+}
