@@ -54,19 +54,48 @@ export const idGlobal = (piso, id) => (piso === 'PB' ? id : `${piso}:${id}`)
 // (L-pb-informacion), si la configuración lo trae. Como origen (?origen=a5, el tótem en el hall) a5 sigue siendo el hall.
 // Emergencias (a291) es el mueble en U del escritorio: no tiene punto de llegada (no se pisa) y la ruta no se trazaba;
 // el destino es el punto frente al escritorio (L-pb-emergencias).
-export const ALIAS_DESTINO = { a5: 'L-pb-informacion', a291: 'L-pb-emergencias' }
+// En OM3 esos lugares los crea el administrador («Lugares nuevos») y el id sale solo (L-<fecha>): si no está el id
+// exacto, vale el lugar nuevo del mismo piso con el mismo nombre (sin tildes ni mayúsculas); con varios, el más
+// cercano al ambiente original.
+export const ALIAS_DESTINO = {
+  a5: { id: 'L-pb-informacion', nombre: 'Información', piso: 'PB' },
+  a291: { id: 'L-pb-emergencias', nombre: 'Emergencias', piso: 'PB' },
+}
+
+// nombre para comparar: sin tildes, en minúsculas, sin espacios de más
+const nombreComparable = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+// lugar nuevo (id L-…, como los crea el editor) del piso del alias con su mismo nombre; con varios, el más cercano a
+// ref (el punto del ambiente original), o el primero si no se sabe dónde queda
+function lugarDeAlias(porId, alias, ref) {
+  const nombre = nombreComparable(alias.nombre)
+  const cands = Object.values(porId).filter((l) => l && (l.piso || pisoDeId(l.id)) === alias.piso
+    && /^L-/.test(l.local ?? String(l.id).replace(/^[A-Z0-9]{1,3}:/, '')) && nombreComparable(l.nombre) === nombre)
+  if (cands.length < 2 || !ref) return cands[0] || null
+  const dist = (l) => (Number.isFinite(l.x) && Number.isFinite(l.y) ? Math.hypot(l.x - ref[0], l.y - ref[1]) : Infinity)
+  return cands.reduce((m, l) => (dist(l) < dist(m) ? l : m))
+}
 
 /**
  * Lugar de un id pedido como destino (?destino=, ?destinos=, mapa-ir): «PB:a12» vale como «a12» y los ids de
- * ALIAS_DESTINO van a su lugar nuevo cuando existe. null si no hay lugar con ese id.
+ * ALIAS_DESTINO van a su lugar nuevo cuando existe (por id, o por nombre en el mismo piso). null si no hay lugar con
+ * ese id.
  * @param {Record<string, object>} porId lugares por id global
  * @param {string} id
+ * @param {Record<string, object>} [extra] otros lugares por id global (origenesSinDestino): dan el punto del ambiente
+ *   original cuando no es destino (a291), para elegir el más cercano entre varios con el mismo nombre
  */
-export function lugarDestino(porId, id) {
+export function lugarDestino(porId, id, extra = {}) {
   if (typeof id !== 'string' || !id) return null
   const k = id.replace(/^PB:/, '')
   const alias = ALIAS_DESTINO[k]
-  return (alias && porId[alias]) || porId[id] || porId[k] || null
+  if (alias) {
+    const orig = porId[k] || extra?.[k]
+    const ref = Array.isArray(orig?.lbl) ? orig.lbl : orig && Number.isFinite(orig.x) ? [orig.x, orig.y] : null
+    const l = porId[alias.id] || lugarDeAlias(porId, alias, ref)
+    if (l) return l
+  }
+  return porId[id] || porId[k] || null
 }
 
 /**

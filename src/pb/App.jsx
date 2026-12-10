@@ -636,7 +636,7 @@ export default function App() {
   // candidatos de ?destinos= o de mapa-ir como { id: el id tal como llegó, l: el lugar }; «PB:a12» vale como «a12» y
   // el hall de la Puerta 1 (a5) como Información (ver lugarDestino). null mientras falte alguno cuyo piso todavía carga.
   const candidatosDe = (ids, todosListos) => {
-    const cands = ids.map((id) => ({ id, l: lugarDestino(porId, id) })).filter((c) => c.l)
+    const cands = ids.map((id) => ({ id, l: lugarDestino(porId, id, origenesExtra) })).filter((c) => c.l)
     return cands.length === ids.length || todosListos ? cands : null
   }
   // aviso a OM3 del destino al que se trazó la ruta: { tipo: 'mapa-destino', id, nombre, piso }. `id` es el mismo que
@@ -665,7 +665,7 @@ export default function App() {
       setOrigen((o) => o || p1 || null)
       if (todos) e.origen = null
     }
-    if (e.destino && lugarDestino(porId, e.destino)) { setDestino(lugarDestino(porId, e.destino)); e.destino = null }
+    if (e.destino && lugarDestino(porId, e.destino, origenesExtra)) { setDestino(lugarDestino(porId, e.destino, origenesExtra)); e.destino = null }
     // varios destinos: se elige cuando ya hay origen y cargaron los pisos de todos los candidatos
     if (e.destinos.length && !e.origen && ori) {
       const cands = candidatosDe(e.destinos, todos)

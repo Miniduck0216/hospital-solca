@@ -79,3 +79,41 @@ test('el destino a291 (Emergencias, como lo pide OM3) va al escritorio', () => {
   // sin el lugar en la configuración, a291 queda como estaba
   assert.equal(lugarDestino({ a291: { id: 'a291' } }, 'a291').id, 'a291')
 })
+
+// lugares de un piso por id global, como los arma App.jsx (solo lo que usa lugarDestino)
+const lugaresDe = (dd, piso, sin = []) => Object.fromEntries(dd.ambientes.filter((a) => a.nombre && a.dest && !a.personal && !sin.includes(a.id))
+  .map((a) => { const id = piso === 'PB' ? a.id : `${piso}:${a.id}`; return [id, { id, local: a.id, piso, nombre: a.nombre, x: a.dest[0], y: a.dest[1] }] }))
+
+test('en OM3 el lugar nuevo «Emergencias» tiene id propio (L-…): a291 lo encuentra por nombre y traza la ruta hasta él', async () => {
+  // el administrador lo ubica frente al escritorio; el id lo pone el editor, no es L-pb-emergencias
+  const [x, y] = emerg.dest
+  const d2 = await cargarDatos({ pisos: { PB: { lugares: [{ id: 'L-abc123', nombre: ' emergencias ', cat: 'otro', x, y }] } } })
+  const porId = lugaresDe(d2, 'PB', ['L-pb-emergencias'])
+  const extra = { a291: { id: 'a291', lbl: amb('a291').lbl } }
+  const l = lugarDestino(porId, 'a291', extra)
+  assert.equal(l?.id, 'L-abc123')
+  assert.equal(lugarDestino(porId, 'PB:a291', extra)?.id, 'L-abc123')
+  const r = buscarRuta(d2, [puerta1.x, puerta1.y], [l.x, l.y], ['entrada-puerta-1', l.local])
+  assert.ok(r, 'Puerta 1 → Emergencias (L-abc123) sin ruta')
+  const fin = r.pts.at(-1)
+  assert.ok(Math.hypot(fin[0] - x, fin[1] - y) < 0.05, 'no termina en el lugar nuevo')
+  assert.ok(distEscritorio(fin) <= 1.0, `termina a ${distEscritorio(fin).toFixed(2)} m del escritorio`)
+})
+
+test('alias de a291: el id exacto gana; por nombre solo en el mismo piso, el más cercano y sin tildes ni mayúsculas', () => {
+  const ref = amb('a291').lbl
+  const lejos = { id: 'L-lejos', local: 'L-lejos', piso: 'PB', nombre: 'EMERGENCIAS', x: ref[0] + 40, y: ref[1] }
+  const cerca = { id: 'L-cerca', local: 'L-cerca', piso: 'PB', nombre: 'Emergencias', x: ref[0] + 2, y: ref[1] }
+  const exacto = { id: 'L-pb-emergencias', local: 'L-pb-emergencias', piso: 'PB', nombre: 'Emergencias', x: ref[0] + 30, y: ref[1] }
+  const extra = { a291: { id: 'a291', lbl: ref } }
+  // con id exacto sigue siendo ese
+  assert.equal(lugarDestino({ 'L-lejos': lejos, 'L-cerca': cerca, 'L-pb-emergencias': exacto }, 'a291', extra).id, 'L-pb-emergencias')
+  // sin él, el más cercano al escritorio
+  assert.equal(lugarDestino({ 'L-lejos': lejos, 'L-cerca': cerca }, 'a291', extra).id, 'L-cerca')
+  // un «Emergencias» de otro piso no cuenta: a291 queda como estaba (o sin lugar)
+  const otroPiso = { id: 'P1:L-xyz', local: 'L-xyz', piso: 'P1', nombre: 'Emergencias', x: ref[0], y: ref[1] }
+  assert.equal(lugarDestino({ 'P1:L-xyz': otroPiso }, 'a291', extra), null)
+  assert.equal(lugarDestino({ 'P1:L-xyz': otroPiso, a291: { id: 'a291', piso: 'PB' } }, 'a291', extra).id, 'a291')
+  // un ambiente del plano con el mismo nombre (no es un lugar nuevo) tampoco
+  assert.equal(lugarDestino({ a77: { id: 'a77', local: 'a77', piso: 'PB', nombre: 'Emergencias', x: 0, y: 0 } }, 'a291', extra), null)
+})
