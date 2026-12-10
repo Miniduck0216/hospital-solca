@@ -76,6 +76,44 @@ export function compilarConfig(c = {}) {
 }
 
 /**
+ * Une las reglas geométricas de un piso: las del paquete de OM3 mandan y las del respaldo local completan lo que les
+ * falta (frentes que OM3 no trae, pasos que no están ya, puertasAuto sin repetir). Lo demás: lo de OM3, si lo trae.
+ */
+export function unirConfig(om3 = {}, local = {}) {
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {})
+  const lista = (x) => (Array.isArray(x) ? x : [])
+  const c = { ...obj(local), ...obj(om3) }
+  const frentes = { ...obj(local?.frentes), ...obj(om3?.frentes) }
+  if (Object.keys(frentes).length) c.frentes = frentes
+  const ya = new Set(lista(om3?.pasos).map((p) => JSON.stringify(p)))
+  c.pasos = [...lista(om3?.pasos), ...lista(local?.pasos).filter((p) => !ya.has(JSON.stringify(p)))]
+  c.puertasAuto = [...new Set([...lista(om3?.puertasAuto), ...lista(local?.puertasAuto)])]
+  return c
+}
+
+// huella (sha256) de cada datos.json del respaldo local, por ruta dentro de public/ (la pone Vite al compilar, ver
+// scripts/huellas.mjs; en las pruebas, tests/fetchPublic.js)
+const huellasRespaldo = () => (typeof __HUELLAS_RESPALDO__ !== 'undefined' ? __HUELLAS_RESPALDO__ : globalThis.__HUELLAS_RESPALDO__) || {}
+
+/**
+ * El dibujo llega de OM3, pero el config.json del paquete publicado puede ser anterior al del mapa: el paquete se sube
+ * a mano y las reglas que se agregan después en hospital-solca (frentes, pasos del personal) no llegan al tótem hasta
+ * que se vuelve a subir. Si el datos.json del piso en OM3 es idéntico al del respaldo local (misma huella sha256), las
+ * reglas del respaldo valen para ese dibujo y completan las del paquete (unirConfig). Si el dibujo es otro (otra
+ * versión, otra sede, sin respaldo o sin huella), no se toca: los ids de los cuartos podrían no coincidir.
+ */
+async function configConRespaldo(prov, piso, cfg, carpeta) {
+  const o = prov.origen
+  if (o?.tipo !== 'om3' || !carpeta) return cfg
+  const enOm3 = o.huellas?.[piso.datos]
+  if (!enOm3) return cfg
+  const local = (await prov.edificioRespaldo())?.pisos?.find((p) => p.id === piso.id)
+  if (!local?.datos || !local.config || huellasRespaldo()[`${carpeta}${local.datos}`] !== enOm3) return cfg
+  const reglas = await prov.jsonRespaldo(local.config)
+  return reglas ? unirConfig(cfg, reglas) : cfg
+}
+
+/**
  * Carga un piso: su plano, sus reglas y los cambios del administrador.
  * @param cambiosLocales cambios en borrador (vista previa del administrador) que se suman a los publicados
  * @param opciones.pisoId piso a cargar (por defecto el inicial del edificio)
@@ -107,6 +145,7 @@ async function cargarDatosDe(cambiosLocales, opciones) {
   d.piso = piso
   // (la configuración tal cual queda en d.cfgCruda para rearmar d.cfg si el piso se preparó en otro hilo)
   d.cfgCruda = (piso.config && (await prov.json(piso.config))) || {}
+  d.cfgCruda = await configConRespaldo(prov, piso, d.cfgCruda, opciones.respaldo === undefined ? CARPETA_DEFECTO : opciones.respaldo)
   d.cfg = compilarConfig(d.cfgCruda)
   // pisos altos: el perfil del hospital (contorno de la planta baja) se dibuja debajo, como en el plano de cada piso
   // (perfil.json: del paquete de OM3 o del respaldo local; ninguno = sin perfil)

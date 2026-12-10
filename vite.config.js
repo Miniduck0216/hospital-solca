@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
+import { huellasRespaldo } from './scripts/huellas.mjs'
 
 // Dos publicaciones del mismo mapa:
 // - GitHub Pages (npm run build → dist/): https://miniduck0216.github.io/hospital-solca/
@@ -15,7 +16,11 @@ export default defineConfig(({ mode }) => {
   return {
     base: portal ? '/mapa/' : '/hospital-solca/',
     plugins: [react()],
-    define: { __VERSION__: JSON.stringify(String(Date.now())) },   // evita que el navegador use datos viejos del plano
+    define: {
+      __VERSION__: JSON.stringify(String(Date.now())),   // evita que el navegador use datos viejos del plano
+      // huella de cada datos.json del respaldo local: si el dibujo de OM3 es el mismo, se suman las reglas del respaldo
+      __HUELLAS_RESPALDO__: JSON.stringify(huellasRespaldo(resolve(__dirname, 'public'))),
+    },
     json: { stringify: true },          // el modelo 3D del prototipo es grande: JSON.parse es más rápido que un objeto literal
     build: {
       outDir: portal ? 'dist-portal' : 'dist',

@@ -179,7 +179,10 @@ export function crearProveedor({ geo = null, base = '/', carpeta = CARPETA_DEFEC
     // el token solo acompaña a los archivos de un borrador; una versión publicada se pide sin él (y queda en caché)
     const estado = m?.version?.estado
     const vista = geo.vista && (!estado || estado === 'BORRADOR') ? geo.vista : null
-    const o = { tipo: 'om3', version: versionId, hash: m.hash || null, archivos: fin.href, vista,
+    // huella (sha256) de cada archivo del paquete, por ruta: sirve para saber si un datos.json es el mismo del respaldo
+    const huellas = {}
+    for (const a of Array.isArray(m.archivos) ? m.archivos : []) if (a && typeof a.ruta === 'string' && a.hash) huellas[a.ruta] = String(a.hash)
+    const o = { tipo: 'om3', version: versionId, hash: m.hash || null, archivos: fin.href, vista, huellas,
       sede: pedida.searchParams.get('sede') || null, edificio: pedida.searchParams.get('edificio') || null }
     const er = await conPlazo(urlArchivo(o, 'edificio.json'), { cache: o.vista ? 'no-store' : 'default' })
     if (!er.ok) throw new Error(`edificio.json respondió ${er.status}`)
@@ -218,6 +221,15 @@ export function crearProveedor({ geo = null, base = '/', carpeta = CARPETA_DEFEC
     async urlRespaldo(ruta) {
       const r = await respaldo()
       return r.origen ? urlArchivo(r.origen, ruta, base, version) : null
+    },
+    /** edificio.json del respaldo local de la sede (null si la sede no tiene), también cuando el dibujo llega de OM3 */
+    async edificioRespaldo() {
+      return (await respaldo()).edificio
+    },
+    /** Un .json del respaldo local de la sede (null si la sede no tiene o el archivo no existe) */
+    async jsonRespaldo(ruta) {
+      const u = await this.urlRespaldo(ruta)
+      return u ? pedirJson(u) : null
     },
     /**
      * Un .json opcional del edificio (techos.json, perfil.json): del paquete de OM3 si el dibujo llega de ahí; si OM3
