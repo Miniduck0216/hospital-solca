@@ -432,6 +432,14 @@ SOLO_PERSONAL = {
     'PB': [[[122.3, 88.25], [124.2, 88.25]], [[132.8, 88.25], [134.7, 88.25]]],
 }
 
+# cuartos que se atienden por un mostrador (config.json → frentes, por id): la ruta del público termina en el punto
+# frente al mostrador y no entra por la puerta del personal
+FRENTES = {
+    # Cajas · Zona 1: las ventanillas dan al Hall de Cajas (lado oeste). El plano no dibuja puerta y la que abre
+    # puertasAuto queda en la esquina junto al Acceso 5, hacia la Espera Quimioterapia Patología: la ruta llegaba por ahí
+    'PB': {'a19': [75.7, 35.4]},
+}
+
 LUGARES = {
     # subsuelo, zonas de servicio: las secciones de cada una (sin muros entre ellas en el plano), solo del personal
     'SB': [
@@ -745,6 +753,8 @@ def main():
         cfg['pasos'] += [{'tipo': 'linea', 'puntos': pp} for pp in LINEAS.get(piso, [])]
         cfg['pasos'] += [{'tipo': 'cerrar', 'puntos': pp} for pp in CERRAR.get(piso, [])]
         cfg['pasos'] += [{'tipo': 'personal', 'puntos': pp} for pp in SOLO_PERSONAL.get(piso, [])]
+        if FRENTES.get(piso):
+            cfg['frentes'] = FRENTES[piso]
         nuevos = {z['nombre']: z for z in LETREROS.get(piso, [])}
         cfg['letreros'] = [nuevos.pop(l['nombre'], l) for l in (cfg.get('letreros') or [])] + list(nuevos.values())
         # puertas que se abren solas por nombre: el cuarto renombrado conserva la regla

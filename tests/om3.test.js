@@ -26,7 +26,7 @@ test('el plano no trae nombres, íconos, ventanillas, lugares ni letreros: solo 
     }
     for (const e of d.entradas) assert.equal(e.nombre, undefined, `${p.id}:${e.id}`)
     const c = leer(p.config)
-    assert.deepEqual(Object.keys(c).filter((k) => !['piso', 'nota', 'pasos', 'puertasAuto'].includes(k)), [], p.id)
+    assert.deepEqual(Object.keys(c).filter((k) => !['piso', 'nota', 'pasos', 'puertasAuto', 'frentes'].includes(k)), [], p.id)
     for (const id of c.puertasAuto) assert.match(id, /^a\d+$/, `${p.id} puertasAuto`)
   }
 })

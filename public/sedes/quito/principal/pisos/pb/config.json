@@ -1,6 +1,6 @@
 {
  "piso": "PB",
- "nota": "Solo geometría del piso: pasos (muros y pasos trazados) y puertasAuto (ids de cuartos con puerta que el plano no dibuja). Los nombres, categorías, íconos, ventanillas, lugares, entradas y letreros vienen de OM3.",
+ "nota": "Solo geometría del piso: pasos (muros y pasos trazados) y puertasAuto (ids de cuartos con puerta que el plano no dibuja) y frentes (punto frente al mostrador de un cuarto que se atiende sin entrar). Los nombres, categorías, íconos, ventanillas, lugares, entradas y letreros vienen de OM3.",
  "pasos": [
   {
    "tipo": "abrir",
@@ -133,5 +133,11 @@
   "a85",
   "a87",
   "a82"
- ]
+ ],
+ "frentes": {
+  "a19": [
+   75.7,
+   35.4
+  ]
+ }
 }
