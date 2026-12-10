@@ -186,6 +186,8 @@ async function cargarDatosDe(cambiosLocales, opciones) {
   for (let i = 0; i < d.nav.banda.length; i++) if (d.nav.cuarto[i] && !d.nav.paso[d.nav.cuarto[i]] && !d.nav.red[i]) d.nav.banda[i] = 0
   unirPorDentro(d, d.nav.banda)
   abrirPuertas(d, d.nav.banda)
+  // pasos solo del personal (ver aplicarPasos): fuera de la franja del público; la del personal los recupera más abajo
+  for (const i of d.nav.soloPersonal) d.nav.banda[i] = 0
   // distancia (en celdas) a la red de pasillos: al estirar la ruta, la línea no se aleja de la red (no corta los
   // halls en diagonal ni pasa por el medio de las salas)
   d.nav.dRed = distanciaARed(d.nav)
@@ -204,6 +206,7 @@ async function cargarDatosDe(cambiosLocales, opciones) {
     const c = d.nav.cuarto[i]
     if (!d.nav.bandaAdmin[i] && d.nav.celdas[i] && c && d.ambientes[c - 1].personal) d.nav.bandaAdmin[i] = 1
   }
+  for (const i of d.nav.soloPersonal) if (d.nav.celdas[i]) d.nav.bandaAdmin[i] = 1
   // ascensores: la ruta llega y sale frente al centro de su puerta (ver frenteAscensor)
   d.ambientes.forEach((a, k) => {
     if (a.cat !== 'ascensores') return
@@ -456,7 +459,7 @@ function unirPorDentro(d, banda) {
 //                                lugares: [{ id, nombre, cat, icono, x, y, personal }],
 //                                entradas: { 'entrada-puerta-1': { nombre } },
 //                                letreros: [{ id, nombre, x, y, zona, cat }],
-//                                pasos: [{ tipo: 'cerrar' | 'abrir' | 'linea', puntos: [[x, y], ...] }] } } }
+//                                pasos: [{ tipo: 'cerrar' | 'abrir' | 'linea' | 'personal', puntos: [[x, y], ...] }] } } }
 // El formato 1 ({ ambientes }) del primer administrador vale para la planta baja.
 export function cambiosDelPiso(cambios, pisoId) {
   if (!cambios || typeof cambios !== 'object') return null
@@ -516,7 +519,7 @@ export function aplicarCambios(d, cambios) {
     else d.letreros.push(nuevo)
   }
   for (const p of cambios.pasos || []) {
-    if (!p || !['cerrar', 'abrir', 'linea'].includes(p.tipo) || !Array.isArray(p.puntos) || p.puntos.length < 2 || !p.puntos.every(esPunto)) continue
+    if (!p || !['cerrar', 'abrir', 'linea', 'personal'].includes(p.tipo) || !Array.isArray(p.puntos) || p.puntos.length < 2 || !p.puntos.every(esPunto)) continue
     d.cambiosPasos.push({ tipo: p.tipo, puntos: p.puntos.slice(0, 50) })
   }
 }
@@ -525,10 +528,13 @@ export function aplicarCambios(d, cambios) {
 // - cerrar: muro nuevo de 15 cm (la ruta ya no pasa); se dibuja como muro en 2D y 3D
 // - abrir: vano de 1 m en un muro (puerta que el plano no tiene); se marca como paso
 // - linea: recorrido de pacientes, igual que una línea verde del plano
+// - personal: paso que el plano deja abierto pero que solo usa el personal (la entrada interna de un servicio): la
+//   ruta del público no lo cruza y la del personal sí. No se dibuja
 function aplicarPasos(d) {
   const { w, h, x0, y0, res, celdas, red } = d.nav
   d.murosExtra = []
   d.pasosAbiertos = []
+  d.nav.soloPersonal = []
   const marcar = (a, b, ancho, fn) => {
     const L = Math.hypot(b[0] - a[0], b[1] - a[1])
     const n = Math.max(1, Math.ceil(L / (res / 2)))
@@ -557,6 +563,9 @@ function aplicarPasos(d) {
       } else if (p.tipo === 'abrir') {
         marcar(a, b, 1.0, (i) => { if (!celdas[i]) celdas[i] = 3; red[i] = 1 })
         d.pasosAbiertos.push([a, b])
+      } else if (p.tipo === 'personal') {
+        // 3 celdas de grueso: la ruta no se cuela en diagonal entre dos celdas cerradas
+        marcar(a, b, 0.6, (i) => d.nav.soloPersonal.push(i))
       } else {
         marcar(a, b, 0.6, (i) => { if (celdas[i]) red[i] = 1 })
       }
