@@ -6,11 +6,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { huellasRespaldo } from '../scripts/huellas.mjs'
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
 const PUB = path.join(AQUI, '..', 'public')
 export const CONFIG_OM3_PRUEBA = path.join(AQUI, 'fixtures', 'config-om3.json')
 globalThis.__VERSION__ = 'test'
+// huellas de los datos.json del respaldo local (Vite las pone en __HUELLAS_RESPALDO__ al compilar)
+globalThis.__HUELLAS_RESPALDO__ = huellasRespaldo(PUB)
 globalThis.fetch = async (url) => {
   const u = String(url)
   if (/^https?:/.test(u)) {
