@@ -78,3 +78,12 @@ test('los destinos que pedían el hall (a5) van a Información; como origen, a5 
   // si la configuración todavía no trae el escritorio, a5 sigue llevando al hall
   assert.equal(lugarDestino({ a5: { id: 'a5' } }, 'a5').id, 'a5')
 })
+
+test('a5 encuentra el lugar nuevo «Información» por nombre cuando OM3 le dio otro id (L-…)', () => {
+  const info2 = { id: 'L-k3j9x1', local: 'L-k3j9x1', piso: 'PB', nombre: 'informacion', x: info.dest[0], y: info.dest[1] }
+  const otroPiso = { id: 'P2:L-q1', local: 'L-q1', piso: 'P2', nombre: 'Información', x: 0, y: 0 }
+  const hall = { id: 'a5', local: 'a5', piso: 'PB', nombre: 'Hall Puerta 1', x: amb('a5').dest[0], y: amb('a5').dest[1] }
+  assert.equal(lugarDestino({ a5: hall, 'L-k3j9x1': info2, 'P2:L-q1': otroPiso }, 'a5').id, 'L-k3j9x1')
+  // solo en otro piso: a5 sigue llevando al hall
+  assert.equal(lugarDestino({ a5: hall, 'P2:L-q1': otroPiso }, 'a5').id, 'a5')
+})
