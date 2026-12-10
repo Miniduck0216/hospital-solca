@@ -52,7 +52,9 @@ export const idGlobal = (piso, id) => (piso === 'PB' ? id : `${piso}:${id}`)
 // ids viejos que, como destino, ahora son otro lugar. El hall de la Puerta 1 (a5) se llamaba «Hall Puerta 1 ·
 // Información» y los enlaces, QR y destinos del tótem que mandan ahí buscan Información: van al escritorio
 // (L-pb-informacion), si la configuración lo trae. Como origen (?origen=a5, el tótem en el hall) a5 sigue siendo el hall.
-export const ALIAS_DESTINO = { a5: 'L-pb-informacion' }
+// Emergencias (a291) es el mueble en U del escritorio: no tiene punto de llegada (no se pisa) y la ruta no se trazaba;
+// el destino es el punto frente al escritorio (L-pb-emergencias).
+export const ALIAS_DESTINO = { a5: 'L-pb-informacion', a291: 'L-pb-emergencias' }
 
 /**
  * Lugar de un id pedido como destino (?destino=, ?destinos=, mapa-ir): «PB:a12» vale como «a12» y los ids de

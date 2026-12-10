@@ -424,6 +424,14 @@ CERRAR = {
     'P1': [[[70.4, 52.88], [71.7, 52.92]]],
 }
 
+# pasos solo del personal (aberturas que el plano deja libres pero que el público no usa): la ruta del público no las
+# cruza y la del personal sí; no se dibuja muro
+SOLO_PERSONAL = {
+    # emergencia: los dos vanos entre la sala de cubículos y la franja de procedimientos (del lado del pasillo de la
+    # U.C.I.). El público entra a Emergencias por arriba, desde la Puerta 5 y la Espera Familiares
+    'PB': [[[122.3, 88.25], [124.2, 88.25]], [[132.8, 88.25], [134.7, 88.25]]],
+}
+
 LUGARES = {
     # subsuelo, zonas de servicio: las secciones de cada una (sin muros entre ellas en el plano), solo del personal
     'SB': [
@@ -466,6 +474,9 @@ LUGARES = {
         ('L-pb-emergencia-cubiculos', 'Cubículos', 'otro', (129.0, 91.0)),
         ('L-pb-emergencia-procedimientos', 'Procedimientos', 'otro', (128.1, 87.0)),
         ('L-pb-emergencia-enfermeria', 'Enfermería', 'otro', (130.5, 95.0), True),
+        # el escritorio de Emergencias (a291 es el mueble en U, de 125,2 a 132,7 · 93,1 a 96,4: no se pisa). El punto
+        # queda frente a su lado norte, sobre el pasillo por donde llega el público desde la Puerta 5
+        ('L-pb-emergencias', 'Emergencias', 'otro', (127.2, 97.1)),
         # imagen: el comando entre las salas 1 y 2; quimioterapia: el mostrador de información
         ('L-pb-imagen-comando', 'Comando', 'apoyo', (98.0, 78.4), True),
         ('L-pb-quimio-informacion', 'Información · Secretaría', 'otro', (84.9, 24.8)),
@@ -733,6 +744,7 @@ def main():
         cfg['pasos'] = [{'tipo': 'abrir', 'puntos': pp} for pp in PASOS.get(piso, [])]
         cfg['pasos'] += [{'tipo': 'linea', 'puntos': pp} for pp in LINEAS.get(piso, [])]
         cfg['pasos'] += [{'tipo': 'cerrar', 'puntos': pp} for pp in CERRAR.get(piso, [])]
+        cfg['pasos'] += [{'tipo': 'personal', 'puntos': pp} for pp in SOLO_PERSONAL.get(piso, [])]
         nuevos = {z['nombre']: z for z in LETREROS.get(piso, [])}
         cfg['letreros'] = [nuevos.pop(l['nombre'], l) for l in (cfg.get('letreros') or [])] + list(nuevos.values())
         # puertas que se abren solas por nombre: el cuarto renombrado conserva la regla

@@ -3810,6 +3810,14 @@
      "personal": false
     },
     {
+     "id": "L-pb-emergencias",
+     "nombre": "Emergencias",
+     "cat": "otro",
+     "x": 127.2,
+     "y": 97.1,
+     "personal": false
+    },
+    {
      "id": "L-pb-espera-citologia",
      "nombre": "Espera Citología",
      "cat": "espera",
