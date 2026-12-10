@@ -54,7 +54,8 @@ export async function cargarEdificio(geo = null, respaldo = CARPETA_DEFECTO) {
 }
 
 // Reglas propias de cada piso. En pisos/<piso>/config.json quedan solo las geométricas: pasos (muros y pasos
-// trazados) y puertasAuto (ids de los cuartos cuya puerta el plano no dibuja). Las demás (soloPersonal, ventanillas,
+// trazados), puertasAuto (ids de los cuartos cuya puerta el plano no dibuja) y frentes (cuartos que se atienden por
+// un mostrador: { id: [x, y] }, el punto frente a él donde se para el público). Las demás (soloPersonal, ventanillas,
 // renombres, ajustes, lugares, letreros) ya no vienen en el plano: esa información llega de OM3; se siguen leyendo
 // si alguna vez se ponen en el config.json de un piso.
 export function compilarConfig(c = {}) {
@@ -63,6 +64,7 @@ export function compilarConfig(c = {}) {
     esPersonal: (nombre) => patrones.some((r) => r.test(nombre || '')),
     ventanillas: c.ventanillas || {},
     puertasAuto: c.puertasAuto || [],
+    frentes: c.frentes && typeof c.frentes === 'object' ? c.frentes : {},
     renombres: (c.renombres || []).map((r) => ({ ...r, re: new RegExp(r.patron) })),
     letreros: c.letreros || [],
     // ajustes por ambiente (ver planta_real/pisos/ajustes.py): se aplican solo si el ambiente conserva el nombre «si»
@@ -130,6 +132,12 @@ async function cargarDatosDe(cambiosLocales, opciones) {
   d.sinInformacion = !tieneInformacion(delPiso) && !tieneInformacion(locales)
   // ambientes que se atienden por ventanilla: el paciente llega al punto frente a ella y no entra al cuarto
   for (const a of d.ambientes) if (d.cfg.ventanillas[a.nombre]) { a.dest = d.cfg.ventanillas[a.nombre].slice(); a.ventanilla = true }
+  // mostradores del plano (config.json → frentes, por id): el público llega al punto frente al mostrador y no entra
+  // por la puerta del personal (Cajas · Zona 1 se atiende desde el Hall de Cajas). OM3 puede cambiarlo después
+  for (const a of d.ambientes) {
+    const f = d.cfg.frentes[a.id]
+    if (esPunto(f)) { a.dest = f.slice(); a.ventanilla = true }
+  }
   // nombres corregidos (p. ej. el lado del personal de los módulos de Gestión Privados no es un lugar aparte)
   for (const a of d.ambientes) {
     const rn = d.cfg.renombres.find((x) => x.re.test(a.nombre || '') && (x.areaMax == null || a.area < x.areaMax))

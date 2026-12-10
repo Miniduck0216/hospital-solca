@@ -15,7 +15,8 @@
 //   nav, parqueos, poi (contexto exterior) y, de cada ambiente: id, cat (solo el tipo estructural: circulacion,
 //   espera, escaleras, ascensores o banos; el resto queda «otro» hasta que llega la categoría de OM3), area, pg, lbl,
 //   dest (la puerta según el plano) y paso. De cada entrada: id, x, y, fx, fy, ancho.
-// Qué queda en config.json: piso, nota, pasos (muros y pasos trazados sobre el plano) y puertasAuto (ids de los
+// Qué queda en config.json: piso, nota, pasos (muros y pasos trazados sobre el plano), frentes ({ id: [x, y] }: el punto
+//   frente al mostrador de un cuarto que se atiende sin entrar) y puertasAuto (ids de los
 //   cuartos a los que se les abre la puerta que el plano no dibuja).
 import fs from 'node:fs'
 import path from 'node:path'
@@ -35,9 +36,10 @@ const escribir = (rel, v, sangria) => fs.writeFileSync(path.join(PUB, rel), JSON
 export const TIPOS_ESTRUCTURALES = ['circulacion', 'espera', 'escaleras', 'ascensores', 'banos']
 const CAMPOS_AMBIENTE = ['id', 'cat', 'area', 'pg', 'lbl', 'dest', 'paso']
 const CAMPOS_ENTRADA = ['id', 'x', 'y', 'fx', 'fy', 'ancho']
-const CAMPOS_CONFIG = ['piso', 'nota', 'pasos', 'puertasAuto']
+const CAMPOS_CONFIG = ['piso', 'nota', 'pasos', 'puertasAuto', 'frentes']
 const NOTA = 'Solo geometría del piso: pasos (muros y pasos trazados) y puertasAuto (ids de cuartos con puerta que el '
-  + 'plano no dibuja). Los nombres, categorías, íconos, ventanillas, lugares, entradas y letreros vienen de OM3.'
+  + 'plano no dibuja) y frentes (punto frente al mostrador de un cuarto que se atiende sin entrar). Los nombres, '
+  + 'categorías, íconos, ventanillas, lugares, entradas y letreros vienen de OM3.'
 
 // «Vestidor Vestidor · Vestidor» → «Vestidor»: rótulos repetidos que el plano deja dos veces en el mismo cuarto
 export function limpiarNombre(n) {

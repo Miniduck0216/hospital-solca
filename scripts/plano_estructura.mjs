@@ -189,6 +189,7 @@ export function validarPaquete(archivos, { tamanoZip = null, limites = LIMITES }
     if (r?.tipo === 'config' && !esObj(c)) errores.push(`${ruta} debe ser un objeto`)
     if (r?.tipo === 'config' && esObj(c)) {
       for (const k of ['pasos', 'puertasAuto']) if (k in c && !Array.isArray(c[k])) errores.push(`${ruta}: ${k} debe ser una lista`)
+      if ('frentes' in c && !esObj(c.frentes)) errores.push(`${ruta}: frentes debe ser un objeto`)
     }
     if (r?.tipo === 'nombres') errores.push(...validarNombres(ruta, c, ids[r.piso] ?? null))
   }
