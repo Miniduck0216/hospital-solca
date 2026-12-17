@@ -1008,7 +1008,7 @@ export default function App() {
     history.replaceState(null, '', `${location.pathname}?${p}`)
   }, [origen, destino, accesible, via])
 
-  const lugaresIcono = useMemo(() => todos.filter((l) => l.piso === pisoId).filter((l) => l.entrada || (ELEGIR && l.punto) || ['banos', 'escaleras', 'ascensores', 'farmacia'].includes(l.cat) || ['caja', 'info', 'capilla'].includes(l.icono))
+  const lugaresIcono = useMemo(() => todos.filter((l) => l.piso === pisoId).filter((l) => l.entrada || (ELEGIR && l.punto) || ['banos', 'escaleras', 'ascensores', 'farmacia'].includes(l.cat) || ['caja', 'info', 'capilla', 'diagnostico'].includes(l.icono))
     .map((l) => ({ ...l, id: l.local, x: l.entrada ? l.x : l.lbl[0], y: l.entrada ? l.y : l.lbl[1], color: l.entrada ? TINTA : '#FFFFFF', privado: !!l.enCuarto })), [todos, pisoId])
 
   const elegirDesdeMapa = (id) => {
@@ -1055,6 +1055,8 @@ export default function App() {
   // lo que se dibuja en este piso: el tramo, y el origen y el destino con su id local (si están en este piso)
   const local = (l) => (l && l.piso === pisoId ? { ...l, id: l.local } : null)
   // (un punto libre no pinta de destino el cuarto donde cae: basta el pin)
+  // en el tótem y en el celular del QR el origen es donde está la persona: se marca aunque todavía no haya ruta
+  const aqui = !MARCA && ['totem', 'guia'].includes(INSERTADO) && PARAMS.get('origen') ? local(origen) : null
   const destinoVista = MARCA ? (elegido?.libre ? null : local(elegido)) : local(destino)
   // pin «Tótem» del lugar marcado (elegir y ver), si está en el piso a la vista
   const pinVista = MARCA && elegido && elegido.piso === pisoId ? pinDe(elegido) : null
@@ -1066,7 +1068,7 @@ export default function App() {
   return (
     <div className={`pb-app modo-${modo === 'plano' ? '2d modo-plano' : modo}${INSERTADO ? ` insertado-${INSERTADO}` : ''}${guiaCel ? ' guia-cel' : ''}${VER ? ' solo-ver' : ''}${LIGERO ? ' ligero' : ''}`}>
       {modo !== '3d'
-        ? <Mapa ref={mapa} plano={modo === 'plano'} d={d} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} origen={MARCA ? null : local(origen)} destino={destinoVista} pin={pinVista} foco={focoVista} hover={hover} onElegir={elegirDesdeMapa} onHover={setHover} lugaresIcono={lugaresIcono} pick={!!pick} onPick={onPick} trazo={pick?.tipo === 'trazo' ? { tipo: pick.paso, puntos: pick.puntos } : null} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} libre={ELEGIR} onLibre={elegirPunto} />
+        ? <Mapa ref={mapa} plano={modo === 'plano'} d={d} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} origen={MARCA ? null : local(origen)} aqui={aqui} destino={destinoVista} pin={pinVista} foco={focoVista} hover={hover} onElegir={elegirDesdeMapa} onHover={setHover} lugaresIcono={lugaresIcono} pick={!!pick} onPick={onPick} trazo={pick?.tipo === 'trazo' ? { tipo: pick.paso, puntos: pick.puntos } : null} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} libre={ELEGIR} onLibre={elegirPunto} editor={admin} />
         : <ErrorBoundary onError={() => { setModo('2d'); setAviso('El 3D no está disponible por ahora. Sigues en 2D.') }}><Suspense fallback={<Cargando texto="Preparando el 3D…" />}><Vista3D ref={vista3d} d={d} pisos={pisos} onPiso={verPiso} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} destino={destinoVista} pin={pinVista} foco={focoVista} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} /></Suspense></ErrorBoundary>}
 
       {/* columna izquierda: marca, búsqueda y ruta */}

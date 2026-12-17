@@ -8,7 +8,7 @@ mapa 2D sobre las calles y parqueaderos reales, buscador, rutas paso a paso y vi
 ## Planta baja real
 
 - Fuente: plano arquitectónico de la planta baja (`planos_entrada.dwg`), procesado en `planta_real/revit/` (modelo e IFC para Revit) y `planta_real/web/` (datos de la página).
-- Mapa 2D: calles, manzanas y parqueaderos de OpenStreetMap (OpenFreeMap) con el plano encima; ambientes coloreados por tipo, nombres, íconos y entradas.
+- Mapa 2D: calles, manzanas y parqueaderos de OpenStreetMap (OpenFreeMap) con el plano encima; ambientes coloreados por tipo, nombres, íconos y entradas. Qué se destaca, desde qué zoom aparece cada nombre, cómo se juntan los íconos iguales y los colores están en `src/pb/estilo2d.js`.
 - Rutas: A* sobre una rejilla de 25 cm del espacio libre (muros, tabiques y muebles bloquean), suavizadas, con indicaciones paso a paso. La ruta va por la red de pasillos y corta por los halls y las salas de espera cuando eso acorta el camino; nunca por cuartos cerrados ni áreas del personal. `node scripts/medir_rutas.mjs` mide una muestra de rutas de cada piso (largo y cruces con muros) para comparar antes y después de un cambio.
 - 3D (apagado por ahora; se enciende con `VISTA_3D` en `src/pb/opciones.js`): el mismo modelo que va a Revit (IFC → GLB), sobre el mapa, con altura de muros ajustable, letreros y recorrido animado de la ruta.
 - Enlaces: `?origen=entrada-puerta-1&destino=…` y código QR del punto de partida.

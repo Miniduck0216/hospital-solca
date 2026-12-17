@@ -1,56 +1,32 @@
 // Mapa 2D: calles, parqueaderos y manzanas reales de OpenStreetMap (OpenFreeMap) con la planta baja real del
-// hospital encima, con aspecto sobrio de plano: cuartos como bloques bajos de tonos casi neutros con muros blancos,
-// pasillos planos y claros, íconos redondos por categoría, nombres y la ruta como una línea en el piso que se completa al caminar.
+// hospital encima, como un mapa de interiores: pisos planos de pocos colores, pasillos claros, muros de grosor parejo,
+// nombres e íconos por importancia (los destinos de pacientes primero; lo interno, en gris y solo de cerca) y la ruta
+// encima de todo. Qué se destaca y desde qué zoom se decide en estilo2d.js.
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { aLonLat, dePlano, rumbo, CATS, ICONO_LUGAR } from './datos.js'
+import { aLonLat, dePlano, rumbo, CATS } from './datos.js'
 import { Icono } from '../ui/mapa2d/Iconos.jsx'
 import { LIGERO, REDUCIR } from './rendimiento.js'
+import { DISCO_2D, FACHADA_2D, FONDO_2D, MURO_2D, RUTA_2D, TINTA_2D, TRAMOS_ICONOS, encuadre, grupo2d, juntarIconos, nivelIcono, ordenIcono, rotuloDe, rotulosDe, tinta2d } from './estilo2d.js'
 
 const ESTILO = 'https://tiles.openfreemap.org/styles/positron'
 const FONDO = { version: 8, sources: {}, layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': '#ECEFF3' } }] }
 const FC = (features) => ({ type: 'FeatureCollection', features })
-// colores del 2D: bloques de color sólido, más marcados que CATS.relleno (que usa el 3D). La vista Plano sigue con
-// CATS. Pasillos y salas de espera quedan planos. Los bloques son bajos (0,9 m): dan relieve sin tapar la ruta
-const RELLENO_2D = { consulta: '#9DB8E0', administracion: '#E0C79E', apoyo: '#B7C1CE', otro: '#C3CAD4', farmacia: '#BDAEE0', banos: '#97CBD6', escaleras: '#9FA8B6', ascensores: '#9FA8B6', circulacion: '#F1EFEA', espera: '#BFD8BE' }
 const relleno = (k) => (CATS[k] || CATS.otro).relleno
-const BLOQUE = Object.fromEntries(['consulta', 'administracion', 'apoyo', 'otro', 'farmacia', 'banos', 'escaleras', 'ascensores'].map((k) => [k, relleno(k)]))
-const PLANO = { circulacion: relleno('circulacion'), espera: relleno('espera') }
-// rótulos: en 2D, tinta oscura con halo blanco; en Plano, los de siempre (ver aplicarModo)
-const ROTULO_2D = { color: '#1E2A4A', halo: '#FFFFFF', ancho: 1.5 }
-const ROTULO_PLANO = { color: ['case', ['==', ['get', 'pasillo'], 1], '#7487A3', '#2B3443'], halo: 'rgba(255,255,255,0.92)', ancho: 1.2 }
-const ALTO = 0.9
+// textos e íconos un poco más grandes en el tótem (se mira de pie, a un brazo de distancia)
+const ESCALA = LIGERO ? 1.3 : 1
+// inclinación del 2D: leve, para dar profundidad sin deformar los nombres
+const INCLINACION = 28
 // el único color fuerte del mapa: destino, ruta y flecha del recorrido
-const AZUL = '#2F5BEA'
+const AZUL = RUTA_2D.linea
 // velocidad de la flecha del recorrido en metros por segundo (antes 1,3 y 2,6: se veía lenta)
 const VELOCIDAD_FLECHA = 3.6
-// línea de la ruta: la parte por recorrer (clara) y la ya caminada (azul), como el trayecto de Uber
-const RUTA_PENDIENTE = '#9DB8EE'
-const esPlano = (a) => !!PLANO[a.cat] || (!a.nombre && a.area >= 30)
-const TINTA_RUTA = '#1E2A4A'
+const esPlano = (a) => a.cat === 'circulacion' || a.cat === 'espera' || (!a.nombre && a.area >= 30)
 // pin del tótem (elegir y ver, dentro de OM3): con los colores de OM3, naranja con el punto azul marino
 const PIN_SVG = '<svg width="34" height="46" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z" fill="#F89A42" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5.2" fill="#003057"/></svg>'
 
-// Con el mapa inclinado, un punto a h metros de altura se ve h·sen(inclinación)/(metros por píxel) más arriba que su
-// pie. Los rótulos y los íconos de los bloques se suben eso para quedar sobre el techo (y no por debajo, en el piso).
-function alzarSobreTechos(map, marcas = [], forzar = false) {
-  const lat = map.getCenter().lat
-  const mpp = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom())
-  const px = Math.round(((ALTO + 0.12) * Math.sin((map.getPitch() * Math.PI) / 180)) / mpp)
-  // solo si cambió: al seguir el recorrido el mapa se mueve en cada cuadro y rehacer el estilo y los íconos cada vez
-  // trababa los equipos lentos (el tótem)
-  if (!forzar && map._alzado === px) return
-  map._alzado = px
-  if (map.getLayer('rotulos-techo')) map.setPaintProperty('rotulos-techo', 'text-translate', [0, -px])
-  if (map.getLayer('pines-techo')) map.setPaintProperty('pines-techo', 'icon-translate', [0, -px])
-  for (const m of marcas) if (m._sobreTecho) m.setOffset([0, -px])
-}
-// ambientes que llevan ícono en el mapa (los mismos que arma App.jsx): su nombre va justo debajo del ícono
-// ícono en el mapa: los baños solo si dan a la circulación (el de cada habitación se busca, pero no se marca: serían decenas)
-const conPin = (a) => (a.cat === 'banos' ? !a.personal && !a.ventanilla
-  : ['escaleras', 'ascensores', 'farmacia'].includes(a.cat) || ['caja', 'informacion', 'capilla'].includes(a.icono))
 const anillos = (pg) => pg.map((r) => r.map(([x, y]) => aLonLat(x, y)))
 const polis = (lista, props = () => ({})) => FC(lista.map((pg, i) => ({ type: 'Feature', properties: props(pg, i), geometry: { type: 'Polygon', coordinates: anillos(pg) } })))
 const polisLL = (lista) => FC(lista.map((pg) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: pg } })))
@@ -59,12 +35,8 @@ const lineas = (lista) => FC(lista.map((l) => ({ type: 'Feature', properties: {}
 function capas(d) {
   const amb = FC(d.ambientes.filter((a) => a.pg.length).map((a) => ({
     type: 'Feature', id: Number(a.id.slice(1)),
-    properties: { id: a.id, color: esPlano(a) ? (PLANO[a.cat] || PLANO.circulacion) : (BLOQUE[a.cat] || BLOQUE.otro), color2d: RELLENO_2D[a.cat] || RELLENO_2D[esPlano(a) ? 'circulacion' : 'otro'], alto: esPlano(a) ? 0 : ALTO, pasillo: a.cat === 'circulacion' ? 1 : 0 },
+    properties: { id: a.id, color: esPlano(a) ? relleno(a.cat === 'espera' ? 'espera' : 'circulacion') : relleno(a.cat), color2d: FONDO_2D[grupo2d(a)] },
     geometry: { type: 'Polygon', coordinates: anillos(a.pg) },
-  })))
-  const rotulos = FC(d.ambientes.filter((a) => a.nombre && (a.area >= 1.2 || a.nuevo)).map((a) => ({
-    type: 'Feature', properties: { nombre: a.nombre, area: a.area, orden: -a.area, personal: a.personal ? 1 : 0, pasillo: a.cat === 'circulacion' ? 1 : 0, pin: conPin(a) ? 1 : 0, techo: esPlano(a) ? 0 : 1 },
-    geometry: { type: 'Point', coordinates: aLonLat(a.lbl[0], a.lbl[1]) },
   })))
   // parqueaderos: solo una señal «P» en el centro de cada uno (el área ya se ve en el mapa base)
   const centro = (ll) => [ll.reduce((s, p) => s + p[0], 0) / ll.length, ll.reduce((s, p) => s + p[1], 0) / ll.length]
@@ -73,7 +45,6 @@ function capas(d) {
     huella: polis(d.huella),
     perfil: polis(d.perfil || []),
     ambientes: amb,
-    rotulos,
     muros: polis(d.muros),
     // barandas de las escaleras (barra entre tramos): bajas, no muros
     barandas: polis(d.barandas || []),
@@ -101,20 +72,33 @@ function capas(d) {
 
 // vista Plano: el plano del piso visto de frente (sin inclinación), como un mapa de navegación sobre el dibujo del
 // DWG: muros oscuros, ventanas, puertas y muebles. Se cambia sin recrear el mapa: solo se muestran u ocultan capas
-const CAPAS_2D = ['ambientes-3d', 'muros', 'muros-borde', 'puertas', 'barandas', 'viseras-3d']
+const CAPAS_2D = ['ventanas-2d', 'muros', 'muros-linea', 'fachada', 'puertas', 'barandas']
 const CAPAS_PLANO = ['plano-muebles', 'plano-muebles-borde', 'plano-trazos', 'plano-arcos', 'plano-ventanas', 'plano-muros']
+const colorPiso = (plano) => ['case', ['boolean', ['feature-state', 'destino'], false], RUTA_2D.destino, ['get', plano ? 'color' : 'color2d']]
+// rótulos: una capa por cada medio nivel de zoom (maplibre solo compara el zoom entero en los filtros). Las de los más
+// importantes van arriba: son las primeras en tomar sitio y las demás se acomodan o esperan a que se acerque
+// (en el tótem, por zoom entero: menos capas y letra más grande, que pide más sitio)
+const ZOOMS_ROTULO = LIGERO ? [21, 20, 19, 18, 16.5] : [20.5, 20, 19.5, 19, 18.5, 18, 17.5, 16.5]
+const zoomRotulo = (z) => (LIGERO && z > 16.5 ? Math.ceil(z) : z)
+const CAPAS_ROTULO = ZOOMS_ROTULO.map((z) => `rotulos-${z}`)
+const CAPAS_ICONO = TRAMOS_ICONOS.map((_, i) => `iconos-${i}`)
+// con una ruta, lo demás se atenúa: pisos, nombres e íconos quedan como referencia y los nombres de lo interno se quitan
+function atenuar(map, si) {
+  if (!map.getLayer('ambientes')) return
+  map.setPaintProperty('ambientes', 'fill-opacity', si ? ['case', ['boolean', ['feature-state', 'destino'], false], 1, ['boolean', ['feature-state', 'hover'], false], 0.9, 0.5] : 1)
+  for (const id of CAPAS_ROTULO) if (map.getLayer(id)) map.setPaintProperty(id, 'text-opacity', si ? ['case', ['==', ['get', 'interno'], 1], 0, ['==', ['get', 'tipo'], 0], 0.85, 0.6] : 1)
+  for (const id of CAPAS_ICONO) if (map.getLayer(id)) {
+    const op = (n) => ['case', ['==', ['get', 'privado'], 1], 0.45 * n, n]
+    map.setPaintProperty(id, 'icon-opacity', op(si ? 0.6 : 1))
+    map.setPaintProperty(id, 'text-opacity', op(si ? 0.7 : 1))
+  }
+}
 function aplicarModo(map, plano) {
   const ver = (ids, si) => { for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', si ? 'visible' : 'none') }
   ver(CAPAS_2D, !plano)
   ver(CAPAS_PLANO, plano)
-  // mismos pisos, dos paletas: el plano conserva los colores de CATS y los rótulos de siempre
-  if (map.getLayer('ambientes')) map.setPaintProperty('ambientes', 'fill-color', ['case', ['boolean', ['feature-state', 'destino'], false], AZUL, ['get', plano ? 'color' : 'color2d']])
-  for (const id of ['rotulos', 'rotulos-techo']) if (map.getLayer(id)) {
-    const r = plano ? ROTULO_PLANO : ROTULO_2D
-    map.setPaintProperty(id, 'text-color', r.color)
-    map.setPaintProperty(id, 'text-halo-color', r.halo)
-    map.setPaintProperty(id, 'text-halo-width', r.ancho)
-  }
+  // mismos pisos, dos paletas: el plano conserva los colores de CATS
+  if (map.getLayer('ambientes')) map.setPaintProperty('ambientes', 'fill-color', colorPiso(plano))
   if (plano) {
     map.touchPitch.disable()
     // se endereza con suavidad y recién entonces se fija sin inclinación
@@ -123,7 +107,7 @@ function aplicarModo(map, plano) {
   } else {
     map.setMaxPitch(70)
     map.touchPitch.enable()
-    if (map.getPitch() < 1) map.easeTo({ pitch: 40, duration: 300 })
+    if (map.getPitch() < 1) map.easeTo({ pitch: INCLINACION, duration: 300 })
   }
   map._plano = plano
 }
@@ -150,29 +134,40 @@ const tramoHecho = (pts, s) => {
   return out
 }
 
-// modo ligero (tótem): los íconos de lugares se dibujan dentro del mapa (en la tarjeta gráfica) y no como elementos de
-// la página, que el mapa debía reubicar uno por uno en cada cuadro: con decenas en pantalla, el recorrido iba a saltos.
-// Cada ícono es un disco blanco con el borde y el dibujo del color de su categoría (las entradas, disco oscuro con el
-// dibujo en blanco), hecho una vez como imagen
+// puntos de la ruta cada tantos metros
+function cadaTantos(pts, paso) {
+  const out = []
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / paso))
+    for (let k = 0; k < n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n])
+  }
+  return out
+}
+
+// íconos de lugares: se dibujan dentro del mapa (en la tarjeta gráfica) y no como elementos de la página, que el mapa
+// debía reubicar uno por uno en cada cuadro. Así también se apartan entre ellos y de los nombres. Cada uno es un disco
+// del color de su tipo con el dibujo en blanco, hecho una vez como imagen
+const colorIcono = (l) => (l.entrada ? DISCO_2D[nivelIcono(l) === 4 ? 'acceso' : 'entrada'] : DISCO_2D[l.cat] || DISCO_2D.otro)
+const imagenIcono = (l) => `pin|${l.icono}|${colorIcono(l)}`
 async function imagenesPines(map, lista, vivo) {
-  const hechas = []
+  const hechas = new Set()
   for (const l of lista) {
-    const k = l.img
+    const k = imagenIcono(l)
     // si el mapa ya se eliminó (cambio de piso o de vista), no se sigue
-    if (!vivo() || map.hasImage(k) || hechas.includes(k)) continue
-    hechas.push(k)
+    if (!vivo() || map.hasImage(k) || hechas.has(k)) continue
+    hechas.add(k)
     // el dibujo (24 × 24) se corre al centro con un grupo: el svg del ícono ya trae su ancho y alto
-    const icono = renderToStaticMarkup(<Icono nombre={l.icono} size={24} color={l.entrada ? '#fff' : l.color} grosor={2.2} />)
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="${l.entrada ? l.color : '#fff'}" stroke="${l.entrada ? '#fff' : l.color}" stroke-width="${l.entrada ? 4 : 3}"/><g transform="translate(14 14)">${icono}</g></svg>`
-    const img = new Image(52, 52)
+    const icono = renderToStaticMarkup(<Icono nombre={l.icono} size={28} color="#fff" grosor={2.2} />)
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 56 56"><circle cx="28" cy="28" r="25" fill="${colorIcono(l)}" stroke="#fff" stroke-width="4"/><g transform="translate(14 14)">${icono}</g></svg>`
+    const img = new Image(84, 84)
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
     try { await img.decode() } catch { continue }
     if (!vivo()) return
-    if (!map.hasImage(k)) map.addImage(k, img, { pixelRatio: 2 })
+    if (!map.hasImage(k)) map.addImage(k, img, { pixelRatio: 3 })
   }
 }
 
-export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, origen, destino, pin = null, foco, hover, onElegir, onHover, lugaresIcono, pick = false, onPick, recorrer = false, pausa = false, onFinRecorrer, onAvance, desde, trazo = null, plano = false, libre = false, onLibre }, fwd) {
+export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, origen, aqui = null, destino, pin = null, foco, hover, onElegir, onHover, lugaresIcono, pick = false, onPick, recorrer = false, pausa = false, onFinRecorrer, onAvance, desde, trazo = null, plano = false, libre = false, onLibre, editor = false }, fwd) {
   const ref = useRef(null)
   const mapa = useRef(null)
   const [listo, setListo] = useState(false)
@@ -180,10 +175,8 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
   const listoRef = useRef(false)
   useEffect(() => { listoRef.current = listo }, [listo])
   const cb = useRef({})
-  cb.current = { onElegir, onHover, onPick, pick, onFinRecorrer, onAvance, desde, pausa, plano, onSeguir, foco, pin, libre, onLibre }
-  const marcas = useRef([])
+  cb.current = { onElegir, onHover, onPick, pick, onFinRecorrer, onAvance, desde, pausa, plano, onSeguir, foco, pin, libre, onLibre, editor }
   const marcasRuta = useRef([])
-  const marcaPin = useRef(null)   // pin «Tótem» de los modos elegir y ver
   const anim = useRef(0)
   const andado = useRef(null)   // metros recorridos por el personaje (null: sin recorrido)
   const animCam = useRef(0)
@@ -232,12 +225,17 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     if (pts && pts.length) { xs = pts.map((p) => p[0]); ys = pts.map((p) => p[1]) } else {
       const h = d.huella.flatMap((pg) => pg[0]); xs = h.map((p) => p[0]); ys = h.map((p) => p[1])
     }
-    const esq = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.min(...ys)], [Math.min(...xs), Math.max(...ys)], [Math.max(...xs), Math.max(...ys)]].map(([x, y]) => aLonLat(x, y))
-    const lo = esq.map((p) => p[0]), la = esq.map((p) => p[1])
-    const ancho = ref.current?.clientWidth || 800
-    const alto = ref.current?.clientHeight || 800
-    const pad = ancho < 700 ? { top: 150, bottom: pts ? Math.round(alto * 0.55) : 40, left: 24, right: 24 } : { top: 60, bottom: 60, left: ancho > 1100 ? 450 : 410, right: 90 }
-    map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: pad, bearing: rumbo(), duration: 500, maxZoom: 20 })
+    const { clientWidth: ancho = 800, clientHeight: alto = 800 } = ref.current || {}
+    // el panel de la izquierda (ruta o administración) tapa una parte: el plano va a su lado o debajo, donde quepa más
+    // grande. En el celular la hoja de la ruta tapa la mitad de abajo
+    const celular = ancho < 700
+    const p = !celular && document.querySelector('.pb-ruta, .admin-panel, .pb-elegir')?.getBoundingClientRect()
+    const margen = celular ? { top: 100, bottom: pts ? Math.round(alto * 0.55) : 40, left: 20, right: 76 } : { top: 92, bottom: 40, left: 36, right: 92 }
+    const aire = pts ? 3 : 0   // metros alrededor de la ruta (las marcas y sus nombres)
+    const plano = cb.current.plano
+    const v = encuadre([Math.min(...xs) - aire, Math.min(...ys) - aire, Math.max(...xs) + aire, Math.max(...ys) + aire], { ancho, alto }, margen,
+      p && p.width ? { right: p.right, bottom: p.bottom } : null, { lat: map.getCenter().lat, inclinacion: plano ? 0 : INCLINACION, zoomMax: pts && alto < 1200 ? 19.8 : 20.4 })
+    map.easeTo({ center: aLonLat(...v.centro), zoom: v.zoom, offset: v.offset, bearing: rumbo(), pitch: plano ? 0 : INCLINACION, duration: 500 })
   }
 
   // datos con los que se armaron las fuentes del mapa (ver «datos nuevos del mismo piso», más abajo)
@@ -255,9 +253,11 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     setListo(false)
     listoRef.current = false
     const map = new maplibregl.Map({
-      container: ref.current, style: ESTILO, center: c, zoom: 17.6, minZoom: 15, maxZoom: 21.5, bearing: rumbo(), pitch: plano ? 0 : 40, maxPitch: plano ? 0 : 70,
+      container: ref.current, style: ESTILO, center: c, zoom: 17.6, minZoom: 15, maxZoom: 21.5, bearing: rumbo(), pitch: plano ? 0 : INCLINACION, maxPitch: plano ? 0 : 70,
       // cámara libre como en el 3D: clic derecho (o Ctrl + arrastrar) gira e inclina; con dos dedos, girar e inclinar
-      pitchWithRotate: true, touchPitch: true, dragRotate: true, attributionControl: { compact: true }, fadeDuration: 0,
+      pitchWithRotate: true, touchPitch: true, dragRotate: true, attributionControl: { compact: true },
+      // los nombres aparecen con un fundido corto. Además maplibre los reacomoda una vez por fundido y no en cada cuadro
+      fadeDuration: 250,
       ...(LIGERO ? { pixelRatio: 1, antialias: false } : {}),
     })
     mapa.current = map
@@ -290,7 +290,6 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
           else if (l.type === 'fill' && /residential|landuse/.test(l.id)) map.setPaintProperty(l.id, 'fill-color', '#E9EDE4')
         }
       } catch { /* estilo de respaldo sin esas capas */ }
-      map.setLight({ anchor: 'map', color: '#FFFFFF', intensity: 0.2, position: [1.4, 200, 35] })
       // alrededores propios de la sede (exterior.json con «tapa»): las calles de OSM que no calzan con el edificio se
       // tapan con el color del suelo y encima van las calles abiertas, sus veredas y sus nombres (el mapa base de
       // OpenFreeMap no se puede cambiar). Debajo del edificio y de los parqueaderos
@@ -311,100 +310,97 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       // perfil del hospital (planta baja) bajo los pisos altos: losa gris clara con su borde
       map.addLayer({ id: 'perfil', type: 'fill', source: 'perfil', paint: { 'fill-color': '#E3E7ED', 'fill-opacity': 0.9 } })
       map.addLayer({ id: 'perfil-borde', type: 'line', source: 'perfil', paint: { 'line-color': '#9AA6B6', 'line-width': 1.2 } })
-      map.addLayer({ id: 'huella-sombra', type: 'line', source: 'huella', paint: { 'line-color': '#4A5D78', 'line-width': 14, 'line-opacity': 0.14, 'line-blur': 10, 'line-translate': [0, 4] } })
-      map.addLayer({ id: 'huella', type: 'fill', source: 'huella', paint: { 'fill-color': '#F6F8FB' } })
+      if (!LIGERO) map.addLayer({ id: 'huella-sombra', type: 'line', source: 'huella', layout: { 'line-join': 'round' }, paint: { 'line-color': '#4A5D78', 'line-width': 14, 'line-opacity': 0.14, 'line-blur': 10, 'line-translate': [0, 4] } })
+      map.addLayer({ id: 'huella', type: 'fill', source: 'huella', paint: { 'fill-color': FONDO_2D.circulacion } })
       // piso de cada ambiente (plano): pasillos y salas de espera se ven aquí; es también la capa que recibe el clic
-      map.addLayer({ id: 'ambientes', type: 'fill', source: 'ambientes', paint: {
-        'fill-color': ['case', ['boolean', ['feature-state', 'destino'], false], AZUL, ['get', 'color2d']],
-        'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.8, 1],
-      } })
-      map.addLayer({ id: 'pasos', type: 'line', source: 'pasos', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#2E9D5B', 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 2, 20, 6], 'line-dasharray': [1, 1.5] } })
+      map.addLayer({ id: 'ambientes', type: 'fill', source: 'ambientes', paint: { 'fill-color': colorPiso(false) } })
       map.addLayer({ id: 'gradas', type: 'line', source: 'gradas', minzoom: LIGERO ? 19 : 17.5, paint: { 'line-color': '#9AA8BA', 'line-width': 0.8 } })
+      const grosor = (a, b, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 16, a, 19, b, 22, c]
+      // ventanas y mamparas: vidrio celeste, para que el contorno se lea cerrado
+      map.addLayer({ id: 'ventanas-2d', type: 'fill', source: 'ventanas', minzoom: 17.5, paint: { 'fill-color': '#A7C6DF' } })
+      // muros: un solo color, con un trazo del mismo color que les da un grosor parejo en cada zoom (los tabiques finos no
+      // se pierden de lejos ni parpadean)
+      map.addLayer({ id: 'muros', type: 'fill', source: 'muros', paint: { 'fill-color': MURO_2D, 'fill-antialias': false } })
+      map.addLayer({ id: 'muros-linea', type: 'line', source: 'muros', layout: { 'line-join': 'round' }, paint: { 'line-color': MURO_2D, 'line-width': grosor(0.3, 1, 1.6) } })
+      map.addLayer({ id: 'barandas', type: 'fill', source: 'barandas', minzoom: 18, paint: { 'fill-color': '#B4BDCB' } })
+      // pasos abiertos desde el editor (puertas que el plano no tiene): el vano en el muro; en el editor, en verde
+      map.addLayer({ id: 'pasos', type: 'line', source: 'pasos', paint: { 'line-color': cb.current.editor ? '#2E9D5B' : FONDO_2D.circulacion, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 17, 1.5, 22, 24] } })
+      // borde del edificio, más oscuro: separa el interior de la calle
+      map.addLayer({ id: 'fachada', type: 'line', source: 'huella', layout: { 'line-join': 'round' }, paint: { 'line-color': FACHADA_2D, 'line-width': grosor(1, 2.2, 4) } })
+      // puertas: una raya clara en el vano, solo de cerca
+      map.addLayer({ id: 'puertas', type: 'line', source: 'puertas', minzoom: 19, paint: { 'line-color': '#B4BDCB', 'line-width': ['interpolate', ['linear'], ['zoom'], 19, 0.8, 21, 2] } })
+      // mamparas de vidrio: el vano abierto con su línea de vidrio (en 2D y en Plano)
+      map.addLayer({ id: 'mamparas', type: 'line', source: 'mamparas', minzoom: 17.5, paint: { 'line-color': '#6E9CC4', 'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1, 21, 3] } })
+      // borde del lugar bajo el cursor (o señalado en una lista) y del destino
+      map.addLayer({ id: 'ambientes-borde', type: 'line', source: 'ambientes', layout: { 'line-join': 'round' }, paint: {
+        'line-color': AZUL, 'line-width': ['case', ['boolean', ['feature-state', 'destino'], false], 3, ['boolean', ['feature-state', 'hover'], false], 2.5, 0] } })
+      // ruta: una línea continua con borde blanco sobre todo el plano: es lo que más se ve. Sin caminar va entera en azul;
+      // al caminar, lo que falta queda claro y lo andado se pinta azul con la flecha. En el tótem es un poco más gruesa.
+      // Los dobleces van en ángulo (inglete), como la línea: tramos rectos a 0°, 45° y 90°, sin curvas
+      const escala = LIGERO ? 1.25 : 1
+      const linea = (id, fuente, color, mas = 0) => map.addLayer({ id, type: 'line', source: fuente, layout: { 'line-cap': 'round', 'line-join': 'miter', 'line-miter-limit': 2 }, paint: {
+        'line-color': color, 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 5 * escala + mas, 20, 9 * escala + mas, 22, 14 * escala + mas],
+      } })
+      linea('ruta-borde', 'ruta', RUTA_2D.borde, 5)
+      linea('ruta-pasos', 'ruta', AZUL)
+      linea('ruta-hecha', 'ruta-hecha', AZUL)
       // caminante del recorrido, dibujado en el piso (no flota sobre los muros): halo y flecha de la dirección
       map.addLayer({ id: 'caminante-halo', type: 'circle', source: 'caminante', filter: ['==', ['get', 'tipo'], 'punto'], paint: {
         'circle-color': AZUL, 'circle-opacity': 0.22, 'circle-pitch-alignment': 'map', 'circle-pitch-scale': 'map',
         'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 17, 6, 19, 10, 21, 16], 'circle-stroke-color': AZUL, 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.6,
       } })
       map.addLayer({ id: 'caminante-dir', type: 'fill', source: 'caminante', filter: ['==', ['get', 'tipo'], 'dir'], paint: { 'fill-color': AZUL, 'fill-opacity': 0.9 } })
-      // cuartos como bloques bajos: el destino se pinta de azul, el que está bajo el cursor un poco más intenso
-      map.addLayer({ id: 'ambientes-3d', type: 'fill-extrusion', source: 'ambientes', filter: ['>', ['get', 'alto'], 0], paint: {
-        'fill-extrusion-color': ['case', ['boolean', ['feature-state', 'destino'], false], AZUL, ['boolean', ['feature-state', 'hover'], false], '#86A6DA', ['get', 'color2d']],
-        'fill-extrusion-height': ['get', 'alto'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': false,
-      } })
-      // muros blancos un poco más altos que los bloques, con un contorno gris fino: el borde de cada cuarto
-      map.addLayer({ id: 'muros', type: 'fill-extrusion', source: 'muros', paint: { 'fill-extrusion-color': '#EEF1F5', 'fill-extrusion-height': ALTO + 0.12, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': false } })
-      // contorno de muros y de cada cuarto: gris oscuro para que se lea el borde de cada bloque
-      map.addLayer({ id: 'muros-borde', type: 'line', source: 'muros', minzoom: 17, paint: { 'line-color': '#6B7686', 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 0.8, 21, 1.2], 'line-opacity': 1 } })
-      // puertas: una raya oscura en el vano, solo de cerca
-      map.addLayer({ id: 'puertas', type: 'line', source: 'puertas', minzoom: 18.5, paint: { 'line-color': '#4B5563', 'line-width': ['interpolate', ['linear'], ['zoom'], 18.5, 1, 21, 2.5] } })
-      // mamparas de vidrio: el vano abierto con su línea de vidrio (en 2D y en Plano)
-      map.addLayer({ id: 'mamparas', type: 'line', source: 'mamparas', minzoom: 17.5, paint: { 'line-color': '#6E9CC4', 'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1, 21, 3] } })
-      map.addLayer({ id: 'barandas', type: 'fill-extrusion', source: 'barandas', paint: { 'fill-extrusion-color': '#B8C2D0', 'fill-extrusion-height': 1.0, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 1 } })
-      map.addLayer({ id: 'viseras-3d', type: 'fill-extrusion', source: 'viseras', paint: { 'fill-extrusion-color': '#E9ECF1', 'fill-extrusion-height': 4.2, 'fill-extrusion-base': 3.7, 'fill-extrusion-opacity': 0.6 } })
-      // ruta: una línea continua en el piso, como el trayecto de Uber. La parte por recorrer va clara y lo ya caminado
-      // se pinta azul encima, avanzando con la flecha. En el tótem es un poco más gruesa (pantalla grande). Los dobleces
-      // van en ángulo (inglete), como la línea: tramos rectos a 0°, 45° y 90°, sin curvas
-      const escala = LIGERO ? 1.1 : 1
-      const linea = (id, fuente, color) => map.addLayer({ id, type: 'line', source: fuente, layout: { 'line-cap': 'round', 'line-join': 'miter', 'line-miter-limit': 2 }, paint: {
-        'line-color': color, 'line-width': ['interpolate', ['linear'], ['zoom'], 17, 4 * escala, 21, 9 * escala, 22, 13 * escala],
-      } })
-      linea('ruta-pasos', 'ruta', RUTA_PENDIENTE)
-      linea('ruta-hecha', 'ruta-hecha', AZUL)
-      // la ruta va en el piso, debajo de los bloques: las paredes de delante la tapan (perspectiva correcta)
-      for (const id of ['ruta-pasos', 'ruta-hecha']) map.moveLayer(id, 'ambientes-3d')
-      // vista Plano: el dibujo del DWG sobre los pisos de color y bajo la ruta (que se ve encima de todo el plano)
+      // vista Plano: el dibujo del DWG sobre los pisos de color y bajo la ruta
       const fino = (a, b) => ['interpolate', ['linear'], ['zoom'], 17, a, 21, b]
-      map.addLayer({ id: 'plano-muebles', type: 'fill', source: 'muebles', minzoom: 17.5, paint: { 'fill-color': '#FFFFFF', 'fill-opacity': 0.75 } }, 'ruta-pasos')
-      map.addLayer({ id: 'plano-muebles-borde', type: 'line', source: 'muebles', minzoom: 17.5, paint: { 'line-color': '#97A3B4', 'line-width': fino(0.3, 1) } }, 'ruta-pasos')
-      map.addLayer({ id: 'plano-trazos', type: 'line', source: 'trazos', minzoom: 18, paint: { 'line-color': '#A3AEBD', 'line-width': fino(0.3, 0.9) } }, 'ruta-pasos')
-      map.addLayer({ id: 'plano-arcos', type: 'line', source: 'arcos', minzoom: 17.5, paint: { 'line-color': '#4B5563', 'line-width': fino(0.4, 1.2) } }, 'ruta-pasos')
-      map.addLayer({ id: 'plano-ventanas', type: 'fill', source: 'ventanas', paint: { 'fill-color': '#A9C4DA' } }, 'ruta-pasos')
-      map.addLayer({ id: 'plano-muros', type: 'fill', source: 'muros', paint: { 'fill-color': '#1F2630' } }, 'ruta-pasos')
+      map.addLayer({ id: 'plano-muebles', type: 'fill', source: 'muebles', minzoom: 17.5, paint: { 'fill-color': '#FFFFFF', 'fill-opacity': 0.75 } }, 'ventanas-2d')
+      map.addLayer({ id: 'plano-muebles-borde', type: 'line', source: 'muebles', minzoom: 17.5, paint: { 'line-color': '#97A3B4', 'line-width': fino(0.3, 1) } }, 'ventanas-2d')
+      map.addLayer({ id: 'plano-trazos', type: 'line', source: 'trazos', minzoom: 18, paint: { 'line-color': '#A3AEBD', 'line-width': fino(0.3, 0.9) } }, 'ventanas-2d')
+      map.addLayer({ id: 'plano-arcos', type: 'line', source: 'arcos', minzoom: 17.5, paint: { 'line-color': '#4B5563', 'line-width': fino(0.4, 1.2) } }, 'ventanas-2d')
+      map.addLayer({ id: 'plano-ventanas', type: 'fill', source: 'ventanas', paint: { 'fill-color': '#A9C4DA' } }, 'ventanas-2d')
+      map.addLayer({ id: 'plano-muros', type: 'fill', source: 'muros', paint: { 'fill-color': '#1F2630' } }, 'ventanas-2d')
       aplicarModo(map, cb.current.plano)
-      // la flecha del caminante va encima de todo: siempre se ve hacia dónde avanza
-      for (const id of ['caminante-halo', 'caminante-dir']) map.moveLayer(id)
       // trazo del administrador mientras dibuja un paso (abrir, cerrar o línea de recorrido)
       map.addLayer({ id: 'trazo-linea', type: 'line', source: 'trazo', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
         'line-color': ['match', ['get', 'tipo'], 'cerrar', '#C0392B', 'abrir', '#2E9D5B', '#1B95BD'], 'line-width': 4, 'line-dasharray': [2, 1] } })
       map.addLayer({ id: 'trazo-puntos', type: 'circle', source: 'trazo', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-width': 2, 'circle-stroke-color': '#1E2A4A' } })
+      map.addSource('rotulos', { type: 'geojson', data: vacio })
       if (fuente) {
-        // el nombre va sobre el techo del bloque (0,9 m): con el mapa inclinado, el techo se ve más arriba que el piso,
-        // así que los rótulos de los bloques se suben en pantalla (ver alzarSobreTechos); los de pasillos quedan en el piso
-        const rot = (id, techo) => ({ id, type: 'symbol', source: 'rotulos', minzoom: 16.8, filter: ['all', ['==', ['get', 'techo'], techo], ['any', ['==', ['get', 'personal'], 0], ['>=', ['zoom'], 19.6]], ['any', ['>=', ['get', 'area'], 60], ['>=', ['zoom'], ['case', ['>=', ['get', 'area'], 15], 17.8, 18.8]]]], layout: {
-          'text-field': ['get', 'nombre'], 'text-font': fuente,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 17, ['case', ['>=', ['get', 'area'], 150], 12, 10], 20, ['case', ['>=', ['get', 'area'], 60], 16, 12.5]],
-          'text-max-width': 7, 'text-line-height': 1.1, 'symbol-sort-key': ['get', 'orden'], 'text-padding': 2,
-          'text-rotation-alignment': 'viewport', 'text-letter-spacing': 0.01,
-          'text-anchor': ['case', ['==', ['get', 'pin'], 1], 'top', 'center'], 'text-offset': ['case', ['==', ['get', 'pin'], 1], ['literal', [0, 1.1]], ['literal', [0, 0]]],
-        }, paint: { 'text-color': ROTULO_2D.color, 'text-halo-color': ROTULO_2D.halo, 'text-halo-width': ROTULO_2D.ancho,
-          'text-translate-anchor': 'viewport' } })
-        map.addLayer(rot('rotulos', 0))
-        map.addLayer(rot('rotulos-techo', 1))
-        alzarSobreTechos(map, marcas.current)
-        map.on('move', () => alzarSobreTechos(map, marcaPin.current ? [...marcas.current, marcaPin.current] : marcas.current))
+        // el de menos importancia primero (queda abajo): la última capa es la primera en tomar sitio
+        for (const z of ZOOMS_ROTULO) {
+          const t = (a, b, c) => ['match', ['get', 'tipo'], 0, a * ESCALA, 2, c * ESCALA, b * ESCALA]
+          map.addLayer({ id: `rotulos-${z}`, type: 'symbol', source: 'rotulos', minzoom: z, filter: ['==', ['get', 'z'], z], layout: {
+            'text-field': ['get', 'texto'], 'text-font': fuente, 'text-size': ['interpolate', ['linear'], ['zoom'], 17, t(12.5, 11, 10.5), 20, t(16, 13, 11.5), 22, t(19, 16, 14)],
+            // el texto ya viene partido en dos líneas como mucho (rotuloDe)
+            'text-max-width': 60, 'text-line-height': 1.12, 'symbol-sort-key': ['get', 'orden'], 'text-padding': 4, 'text-rotation-alignment': 'viewport',
+          }, paint: { 'text-color': ['get', 'tinta'], 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.6 } })
+        }
       }
-      // modo ligero: íconos de lugares dentro del mapa (ver imagenesPines); los de los bloques van sobre su techo
-      if (LIGERO) {
-        map.addSource('pines', { type: 'geojson', data: vacio })
-        const pin = (id, techo) => ({ id, type: 'symbol', source: 'pines', filter: ['all', ['==', ['get', 'techo'], techo], ['any', ['==', ['get', 'entrada'], 1], ['>=', ['zoom'], 17.6]]], layout: {
-          'icon-image': ['get', 'img'], 'icon-size': ['step', ['zoom'], 0.7, 18.6, 1], 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-          ...(fuente ? { 'text-field': ['step', ['zoom'], '', 18.6, ['get', 'etiqueta']], 'text-font': fuente, 'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-allow-overlap': true, 'text-ignore-placement': true } : {}),
-        }, paint: { 'icon-opacity': ['case', ['==', ['get', 'privado'], 1], 0.5, 1], 'text-color': '#FFFFFF', 'text-halo-color': TINTA_RUTA, 'text-halo-width': 3, 'icon-translate-anchor': 'viewport' } })
-        map.addLayer(pin('pines', 0))
-        map.addLayer(pin('pines-techo', 1))
-      }
+      // íconos con su nombre debajo: una capa por tramo de zoom (de lejos, los iguales van juntos). Encima de los rótulos:
+      // toman sitio primero. El nombre se deja si no cabe; el ícono, no
+      map.addSource('iconos', { type: 'geojson', data: vacio })
+      TRAMOS_ICONOS.forEach((t, i) => {
+        const tam = (n) => ['*', n * ESCALA, ['match', ['get', 'nivel'], 1, 1, 2, 0.84, 3, 0.84, 0.6]]
+        map.addLayer({ id: `iconos-${i}`, type: 'symbol', source: 'iconos', minzoom: t.desde, maxzoom: t.hasta, filter: ['==', ['get', 'tramo'], i], layout: {
+            'icon-image': ['get', 'img'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 16, tam(0.72), 18, tam(0.9), 20, tam(1.1)], 'icon-padding': 1, 'symbol-sort-key': ['get', 'orden'],
+            ...(fuente ? { 'text-field': ['get', 'texto'], 'text-font': fuente, 'text-size': ['interpolate', ['linear'], ['zoom'], 17, ['match', ['get', 'nivel'], 1, 12.5 * ESCALA, 11 * ESCALA], 20, ['match', ['get', 'nivel'], 1, 15.5 * ESCALA, 12.5 * ESCALA]],
+              'text-max-width': 60, 'text-line-height': 1.12, 'text-padding': 3, 'text-optional': true, 'text-variable-anchor': ['top', 'left', 'right', 'bottom'], 'text-radial-offset': 1.15, 'text-justify': 'auto' } : {}),
+          }, paint: { 'text-color': ['get', 'tinta'], 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.7 } })
+      })
+      // los destinos que todavía no tienen ícono ganan el sitio a los íconos (Emergencias junto a las puertas)
+      if (map.getLayer('rotulos-16.5')) map.moveLayer('rotulos-16.5')
+      // sitio de las marcas de la ruta («Usted está aquí» y el destino, que son de la página): un texto invisible que
+      // aparta los nombres e íconos que quedarían tapados
+      map.addSource('reserva-linea', { type: 'geojson', data: vacio })
+      if (fuente) map.addLayer({ id: 'reserva-linea', type: 'symbol', source: 'reserva-linea', layout: { 'text-field': 'O', 'text-font': fuente, 'text-size': 12 * ESCALA, 'text-allow-overlap': true, 'text-padding': 0 }, paint: { 'text-opacity': 0 } }, 'iconos-0')
+      map.addSource('reserva', { type: 'geojson', data: vacio })
+      if (fuente) map.addLayer({ id: 'reserva', type: 'symbol', source: 'reserva', layout: { 'text-field': ['get', 'texto'], 'text-font': fuente, 'text-size': 15 * ESCALA, 'text-max-width': 60,
+        'text-anchor': ['get', 'ancla'], 'text-offset': ['get', 'corre'], 'text-allow-overlap': true, 'text-padding': 8 }, paint: { 'text-opacity': 0 } })
+      // la flecha del caminante va encima de todo: siempre se ve hacia dónde avanza
+      for (const id of ['caminante-halo', 'caminante-dir']) map.moveLayer(id)
       // interacción: resaltar al pasar el cursor y elegir con clic
       let hoverId = null
-      // con el mapa inclinado, lo que se ve bajo el cursor es el techo del bloque (no su piso, que queda más abajo en
-      // pantalla): primero se buscan los bloques en 3D (MapLibre los ordena por cercanía a la cámara) y, si no hay
-      // ninguno, los pisos planos (pasillos y salas de espera)
-      const ambienteEn = (punto) => {
-        // en la vista Plano todo es plano: basta el piso del ambiente
-        if (cb.current.plano) return map.queryRenderedFeatures(punto, { layers: ['ambientes'] })[0] || null
-        const b = map.queryRenderedFeatures(punto, { layers: ['ambientes-3d'] })
-        if (b.length) return b[0]
-        return map.queryRenderedFeatures(punto, { layers: ['ambientes'], filter: ['==', ['get', 'alto'], 0] })[0] || null
-      }
+      const ambienteEn = (punto) => map.queryRenderedFeatures(punto, { layers: ['ambientes'] })[0] || null
+      const iconoEn = (punto) => map.queryRenderedFeatures([[punto.x - 4, punto.y - 4], [punto.x + 4, punto.y + 4]], { layers: CAPAS_ICONO })[0] || null
       const soltar = () => {
         if (hoverId !== null) map.setFeatureState({ source: 'ambientes', id: hoverId }, { hover: false })
         hoverId = null
@@ -412,6 +408,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
         cb.current.onHover?.(null)
       }
       map.on('mousemove', (e) => {
+        // (con el pin libre del tótem el cursor es el pin: no se toca)
         const f = ambienteEn(e.point)
         if (!f) { if (hoverId !== null) soltar(); return }
         if (hoverId !== f.id) {
@@ -425,11 +422,15 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       map.on('mouseout', soltar)
       map.on('click', (e) => {
         if (cb.current.pick) return
+        // un ícono bajo el dedo gana al cuarto donde está. Si junta varios (baños de lejos), acerca hasta separarlos
+        const p = iconoEn(e.point)
+        if (p) {
+          if (p.properties.n > 1) map.easeTo({ center: p.geometry.coordinates, zoom: Math.min(20.2, Math.max(19, map.getZoom() + 1.2)), duration: REDUCIR ? 0 : 400 })
+          else cb.current.onElegir?.(p.properties.id, null)
+          return
+        }
         // ubicación libre (elegir el lugar del tótem): vale cualquier punto del plano, no solo un lugar con nombre
         if (cb.current.libre) { const [x, y] = dePlano(e.lngLat.lng, e.lngLat.lat); cb.current.onLibre?.(x, y); return }
-        // modo ligero: un ícono de lugar bajo el dedo gana al cuarto donde está
-        const p = LIGERO && map.queryRenderedFeatures(e.point, { layers: ['pines', 'pines-techo'] })[0]
-        if (p) { cb.current.onElegir?.(p.properties.id, null); return }
         const f = ambienteEn(e.point); if (f) cb.current.onElegir?.(f.properties.id, e.point)
       })
       map.on('click', (e) => { if (cb.current.pick) { const [x, y] = dePlano(e.lngLat.lng, e.lngLat.lat); cb.current.onPick?.(x, y) } })
@@ -455,52 +456,41 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     for (const [k, v] of Object.entries(capas(d))) map.getSource(k)?.setData(v)
   }, [d, listo])
 
-  // ---------- íconos de lugares (baños, ascensores, farmacia, entradas…)
+  // ---------- nombres e íconos de lugares (baños, ascensores, farmacia, entradas…), por importancia (estilo2d.js)
+  const ocultos = [ruta && destino?.id, ruta && origen?.id, aqui?.id].filter(Boolean).join()   // ya llevan su marca con nombre
   useEffect(() => {
     const map = mapa.current
-    if (!map || !listo || !map.getSource('ambientes')) return
-    marcas.current.forEach((m) => m.remove())
-    marcas.current = []
-    if (LIGERO && map.getSource('pines')) {
-      // modo ligero: íconos dentro del mapa (ver imagenesPines)
-      const lista = lugaresIcono.map((l) => {
-        const color = l.entrada ? TINTA_RUTA : (CATS[l.cat] || CATS.otro).acento
-        return { ...l, color, img: `pin|${l.icono}|${color}|${l.entrada ? 1 : 0}` }
-      })
-      let vivo = true
-      imagenesPines(map, lista, () => vivo).then(() => {
-        if (!vivo || !map.getSource('pines')) return
-        map.getSource('pines').setData(FC(lista.map((l) => ({ type: 'Feature', properties: {
-          id: l.id, img: l.img, entrada: l.entrada ? 1 : 0, privado: l.privado ? 1 : 0, etiqueta: l.entrada ? (l.etiqueta || l.nombre) : '',
-          techo: !l.entrada && !['circulacion', 'espera'].includes(l.cat) ? 1 : 0,
-        }, geometry: { type: 'Point', coordinates: aLonLat(l.x, l.y) } }))))
-        alzarSobreTechos(map, [], true)
-      }).catch(() => { /* el mapa se eliminó mientras se preparaban los íconos */ })
-      return () => { vivo = false }
-    }
-    for (const l of lugaresIcono) {
-      const el = document.createElement('button')
-      el.className = 'pb-pin' + (l.entrada ? ' entrada' : '') + (l.entrada && /^Acceso/.test(l.etiqueta || l.nombre) ? ' menor' : '') + (l.privado ? ' privado' : '')
-      el.title = l.privado ? `${l.nombre} (privado${l.dentroDe ? ` de ${l.dentroDe}` : ''})` : l.nombre
-      // disco blanco con el borde y el ícono del color de su categoría; las entradas, disco oscuro con el ícono en blanco
-      const color = l.entrada ? TINTA_RUTA : (CATS[l.cat] || CATS.otro).acento
-      el.style.setProperty('--pin', color)
-      el.innerHTML = renderToStaticMarkup(<span className="pb-pin-c"><Icono nombre={l.icono} size={14} color={l.entrada ? '#fff' : color} grosor={2.2} /></span>)
-        + (l.entrada ? `<span class="pb-pin-t">${l.etiqueta || l.nombre}</span>` : '')   // el nombre de los demás lo pone la capa de rótulos, debajo del ícono
-      el.addEventListener('click', (ev) => { ev.stopPropagation(); cb.current.onElegir?.(l.id, null) })
-      const mk = new maplibregl.Marker({ element: el }).setLngLat(aLonLat(l.x, l.y)).addTo(map)
-      mk._sobreTecho = !l.entrada && !['circulacion', 'espera'].includes(l.cat)   // ícono de un bloque: va sobre su techo
-      marcas.current.push(mk)
-    }
-    alzarSobreTechos(map, marcas.current, true)   // íconos nuevos: hay que subirlos aunque el mapa no haya cambiado
-    const zoomClase = () => {
-      ref.current?.classList.toggle('pb-cerca', map.getZoom() >= 18.6)
-      ref.current?.classList.toggle('pb-medio', map.getZoom() >= 17.6)
-    }
-    zoomClase()
-    map.on('zoom', zoomClase)
-    return () => map.off('zoom', zoomClase)
-  }, [listo, lugaresIcono])
+    if (!map || !listo || !map.getSource('iconos')) return
+    const piso = d.piso?.nombre, sin = new Set(ocultos.split(','))
+    const punto = (x, y) => ({ type: 'Point', coordinates: aLonLat(x, y) })
+    map.getSource('rotulos').setData(FC(rotulosDe(d.ambientes, { piso, conIcono: new Set([...lugaresIcono.map((l) => l.id), ...sin]), lat: map.getCenter().lat, escala: ESCALA })
+      .map(({ a, texto, z, tipo, orden }) => ({ type: 'Feature', properties: { id: a.id, texto, z: zoomRotulo(z), tipo, orden, interno: grupo2d(a) === 'interno' ? 1 : 0, tinta: tinta2d(a) }, geometry: punto(a.lbl[0], a.lbl[1]) }))))
+    let vivo = true
+    imagenesPines(map, lugaresIcono, () => vivo).then(() => {
+      if (!vivo || !map.getSource('iconos')) return
+      const visibles = lugaresIcono.filter((l) => !sin.has(l.id))
+      map.getSource('iconos').setData(FC(TRAMOS_ICONOS.flatMap((t, i) => juntarIconos(visibles.filter((l) => t.desde >= (l.privado ? 20 : nivelIcono(l) === 4 ? 18 : 0)), t.juntar).map((l) => {
+        const nivel = nivelIcono(l)
+        // de lejos solo llevan nombre los destinos y las puertas principales; los accesos y los baños, al acercar
+        const nombre = nivel === 1 || t.desde >= (nivel === 4 ? 19 : 20) ? (l.entrada ? l.etiqueta || l.nombre : l.nombre) : ''
+        return { type: 'Feature', properties: { id: l.id, img: imagenIcono(l), nivel, orden: ordenIcono(l), tramo: i, n: l.n, privado: l.privado ? 1 : 0, texto: nombre ? rotuloDe(nombre, piso) : '',
+          tinta: l.entrada ? (nivel === 4 ? TINTA_2D.circulacion : DISCO_2D.entrada) : TINTA_2D[l.cat === 'circulacion' ? 'administracion' : l.cat] || TINTA_2D.normal }, geometry: punto(l.x, l.y) }
+      }))))
+    }).catch(() => { /* el mapa se eliminó mientras se preparaban los íconos */ })
+    return () => { vivo = false }
+  }, [listo, lugaresIcono, d, ocultos])
+
+  // pasos del editor en verde mientras se edita
+  useEffect(() => {
+    const map = mapa.current
+    if (map && listo && map.getLayer('pasos')) map.setPaintProperty('pasos', 'line-color', editor ? '#2E9D5B' : FONDO_2D.circulacion)
+  }, [editor, listo])
+
+  // ---------- con una ruta a la vista, lo demás se atenúa
+  useEffect(() => {
+    const map = mapa.current
+    if (map && listo && map.getSource('iconos')) atenuar(map, !!ruta)
+  }, [!!ruta, listo])
 
   // ---------- buscador: la vista llega al lugar elegido (si no hay ruta, que la ruta ya encuadra) y lo marca con un aro
   useEffect(() => {
@@ -564,13 +554,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
         cb.current.onLibre?.(x, y)
       })
     }
-    // dentro de un cuarto el pin va sobre su techo, como los íconos (en una entrada queda en el piso). El pin libre
-    // queda en el piso: su punta marca el punto exacto (y al arrastrarlo no se corre)
-    const amb = libre ? null : (d.ambientes || []).find((a) => a.id === (pin.amb !== undefined ? pin.amb : String(pin.id).split(':').pop()))
-    mk._sobreTecho = !!amb?.pg?.length && !esPlano(amb)
-    marcaPin.current = mk
-    alzarSobreTechos(map, [mk], true)
-    return () => { mk.remove(); if (marcaPin.current === mk) marcaPin.current = null }
+    return () => { mk.remove() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listo, pin?.id, pin?.x, pin?.y, pin?.texto, libre])
 
@@ -607,7 +591,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     marcasRuta.current.forEach((m) => m.remove())
     marcasRuta.current = []
     refrescarRuta.current = null
-    if (!ruta) { map.getSource('ruta').setData(vacio); map.getSource('ruta-hecha').setData(vacio); return }
+    if (!ruta) { for (const k of ['ruta', 'ruta-hecha', 'reserva', 'reserva-linea']) map.getSource(k).setData(vacio); return }
     const coords = ruta.pts.map(([x, y]) => aLonLat(x, y))
     const src = map.getSource('ruta-hecha')
     map.getSource('ruta').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } })
@@ -622,9 +606,13 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       src.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: tramoHecho(ruta.pts, a + adelanto) } })
     }
     refrescarRuta.current()
+    // los nombres van del lado contrario a la línea, para no taparla (el plano se ve con su eje y hacia arriba)
+    const P = ruta.pts
+    const lado = (a, lista) => { const b = lista.find((q) => Math.hypot(q[0] - a[0], q[1] - a[1]) > 2) || a; return (b[1] - a[1]) > Math.abs(b[0] - a[0]) * 0.4 ? 'sube' : 'baja' }
+    const iniArriba = lado(P[0], P) === 'baja' && P.length > 1, finAbajo = lado(P[P.length - 1], [...P].reverse()) === 'sube'
     const ini = document.createElement('div')
     ini.className = 'marca-origen'
-    ini.innerHTML = '<i></i><b></b>'
+    ini.innerHTML = `<i></i><b></b>${origen ? `<span class="marca-nombre${iniArriba ? ' arriba' : ''}">Usted está aquí</span>` : ''}`
     // fin del tramo: el destino o, si la ruta sigue en otro piso, el ascensor o la escalera con el piso al que se va
     // (un toque muestra ese piso)
     const fin = document.createElement(sigue ? 'button' : 'div')
@@ -636,13 +624,31 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       fin.addEventListener('click', (e) => { e.stopPropagation(); cb.current.onSeguir?.() })
     } else {
       fin.className = 'marca-destino'
-      fin.innerHTML = `<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z" fill="${AZUL}" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5.2" fill="#fff"/></svg>`
+      fin.innerHTML = `<svg width="36" height="48" viewBox="0 0 30 40"><path d="M15 39C15 39 28 23.5 28 14A13 13 0 0 0 2 14C2 23.5 15 39 15 39Z" fill="#D92D3A" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5.2" fill="#fff"/></svg><span class="marca-nombre${finAbajo ? ' abajo' : ''}"></span>`
+      fin.lastChild.textContent = destino ? (destino.etiqueta || destino.nombre) : ''
     }
+    const guarda = (c, texto, ancla, corre) => ({ type: 'Feature', properties: { texto, ancla, corre }, geometry: { type: 'Point', coordinates: c } })
+    map.getSource('reserva').setData(FC([guarda(coords[0], origen ? 'Usted está aquí' : 'OO', iniArriba ? 'bottom' : 'top', [0, origen ? (iniArriba ? -1.2 : 1.2) : 0]), guarda(coords[0], 'OO', 'center', [0, 0]),
+      ...(sigue ? [guarda(coords[coords.length - 1], `OO${sigue.texto}`, 'left', [-1, 0])] : finAbajo ? [guarda(coords[coords.length - 1], 'OO\nOO\nOO', 'bottom', [0, 0]), guarda(coords[coords.length - 1], fin.textContent, 'top', [0, 0.6])] : [guarda(coords[coords.length - 1], `${fin.textContent}\nOO\nOO\nOO`, 'bottom', [0, 0])])]))
+    // y los nombres comunes tampoco van sobre la línea
+    map.getSource('reserva-linea').setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: cadaTantos(P, 1.5).map(([x, y]) => aLonLat(x, y)) } })
     marcasRuta.current.push(new maplibregl.Marker({ element: ini }).setLngLat(coords[0]).addTo(map))
     marcasRuta.current.push(new maplibregl.Marker({ element: fin, anchor: sigue ? 'left' : 'bottom', offset: sigue ? [-14, 0] : [0, 0] }).setLngLat(coords[coords.length - 1]).addTo(map))
     encuadrar(ruta.pts)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listo, ruta, sigue?.texto])
+  }, [listo, ruta, sigue?.texto, destino?.id, origen?.id])
+
+  // ---------- «Usted está aquí» sin ruta: el lugar del tótem o del QR
+  useEffect(() => {
+    const map = mapa.current
+    if (!map || !listo || !map.getSource('ambientes') || ruta || !aqui) return
+    const el = document.createElement('div')
+    el.className = 'marca-origen'
+    el.innerHTML = '<i></i><b></b><span class="marca-nombre">Usted está aquí</span>'
+    const mk = new maplibregl.Marker({ element: el }).setLngLat(aLonLat(aqui.x, aqui.y)).addTo(map)
+    return () => { mk.remove() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listo, !!ruta, aqui?.id, aqui?.x, aqui?.y])
 
   // ---------- recorrido: un personaje camina la ruta a 1,3 m/s y la cámara lo sigue; lo caminado queda en gris
   useEffect(() => {
@@ -662,8 +668,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     const s0 = Math.max(0, Math.min(L, cb.current.desde?.() ?? 0))
     const fuente = map.getSource('caminante')
     // figura del caminante en el plano: halo, flecha hacia donde camina, cuerpo y cabeza (polígonos en metros)
-    // tamaño: de cerca, el de una persona (1,8 m); de lejos crece para que siempre se vea (unos 14 px de ancho) y
-    // asoma por encima de los bloques (0,9 m), como un alfiler, pero siempre con los pies en el piso
+    // tamaño: de cerca, el de una persona (1,8 m); de lejos crece para que siempre se vea (unos 14 px de ancho)
     const escala = () => {
       const mpp = (40075016.686 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom())
       return Math.min(3, Math.max(1, (7 * mpp) / 0.26))
@@ -674,7 +679,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     if (LIGERO) {
       const el = document.createElement('div')
       el.className = 'pb-flecha-ligera'
-      el.innerHTML = '<svg width="38" height="38" viewBox="-19 -19 38 38"><circle r="17" fill="#2F5BEA" fill-opacity=".22" stroke="#2F5BEA" stroke-opacity=".6" stroke-width="1.5"/><path d="M0 -13 L9 9 L0 4 L-9 9 Z" fill="#2F5BEA" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>'
+      el.innerHTML = '<svg width="38" height="38" viewBox="-19 -19 38 38"><circle r="17" fill="#2355E6" fill-opacity=".22" stroke="#2355E6" stroke-opacity=".6" stroke-width="1.5"/><path d="M0 -13 L9 9 L0 4 L-9 9 Z" fill="#2355E6" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>'
       flechaLigera = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(aLonLat(P[0][0], P[0][1])).addTo(map)
     }
     const dibujar = (q) => {
@@ -692,11 +697,13 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     const p0 = en(s0)
     dibujar(p0)
     andado.current = s0
+    // al caminar, lo que falta se aclara y lo andado queda en azul
+    map.setPaintProperty('ruta-pasos', 'line-color', RUTA_2D.pendiente)
     // al empezar, la cámara se acerca al personaje en 0,6 s (calculado cuadro a cuadro: no depende de que el equipo
     // dibuje rápido); al continuar (venía del 3D), solo se centra y respeta el giro y la inclinación elegidos
     const espera = s0 > 0 || REDUCIR ? 0 : 600
     const z0 = map.getZoom(), i0 = map.getPitch(), c0 = map.getCenter(), b0 = map.getBearing()
-    const zoomMeta = Math.max(z0, 20.2), inclMeta = cb.current.plano ? 0 : Math.max(i0, 50)
+    const zoomMeta = Math.max(z0, 20.2), inclMeta = cb.current.plano ? 0 : Math.max(i0, 38)
     // vista Plano, como un navegador: el plano gira para que la marcha vaya hacia arriba y la flecha queda en el tercio
     // de abajo de la pantalla (se ve más de lo que viene)
     const adelante = () => (cb.current.plano ? { top: Math.round((ref.current?.clientHeight || 600) * 0.38), bottom: 0, left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 })
@@ -782,6 +789,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       cancelAnimationFrame(animCam.current); fuente.setData(vacio); andado.current = null
       refrescarRuta.current?.()   // sin recorrido, la ruta vuelve a verse entera en azul
       flechaLigera?.remove()
+      if (mapa.current === map && map.getLayer('ruta-pasos')) map.setPaintProperty('ruta-pasos', 'line-color', AZUL)
       // la flecha ya no va abajo: el centro vuelve al medio. Solo si el mapa sigue vivo: al pasar al 3D el mapa ya se
       // eliminó (su limpieza corre antes) y moverlo rompía la página (quedaba en blanco)
       if (mapa.current === map) map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 })

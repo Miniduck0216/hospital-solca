@@ -20,18 +20,6 @@ body { background: #E9EDF1; }
 .marca-sigue svg { flex: none; }
 .ligero .marca-sigue { box-shadow: none; font-size: .95rem; padding: 7px 13px 7px 8px; }
 
-/* íconos de lugares: insignia; el nombre de las entradas siempre visible */
-.pb-pin { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; cursor: pointer; }
-.pb-pin-c { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 1px solid rgba(20, 24, 31, .14); box-shadow: 0 1px 3px rgba(20, 30, 45, .18); }
-.pb-pin.entrada .pb-pin-c { background: #14181F; border-color: #14181F; }
-.pb-mapa:not(.pb-cerca) .pb-pin:not(.entrada) .pb-pin-c { width: 16px; height: 16px; }
-.pb-mapa:not(.pb-cerca) .pb-pin:not(.entrada) svg { width: 10px; height: 10px; }
-.pb-pin-t { font: 800 11px var(--m-fuente); color: #fff; background: var(--m-tinta); border-radius: 999px; padding: 2px 8px 2px 6px; white-space: nowrap; box-shadow: 0 2px 6px rgba(20, 30, 45, .25); }
-.pb-mapa:not(.pb-cerca) .pb-pin.entrada:not(:hover) .pb-pin-t { display: none; }
-.pb-mapa:not(.pb-cerca) .pb-pin.entrada.menor .pb-pin-c { width: 16px; height: 16px; }
-.pb-mapa:not(.pb-cerca) .pb-pin.entrada.menor svg { width: 10px; height: 10px; }
-.pb-mapa:not(.pb-medio) .pb-pin:not(.entrada) { display: none; }
-
 /* columna izquierda */
 .pb-col { position: absolute; top: 14px; left: 14px; width: min(410px, calc(100% - 92px)); display: flex; flex-direction: column; gap: 10px; z-index: 5; max-height: calc(100% - 28px); }
 .pb-app .barra { background: #fff; border-radius: 20px; box-shadow: var(--m-sombra); padding: 8px 8px 6px; }
@@ -231,15 +219,6 @@ body { background: #E9EDF1; }
 .dock-tip span { display: inline-block; }
 .pb-seg button[aria-selected="true"] { background: var(--m-tinta); }
 
-/* pines del mapa: disco blanco con el borde y el ícono del color de la categoría (las entradas, disco oscuro);
-   el nombre debajo al acercarse */
-.pb-pin { display: block; }
-.pb-pin-c { width: 26px; height: 26px; background: #fff !important; border: 1.5px solid var(--pin, #1E2A4A) !important; box-shadow: none !important; }
-.pb-pin.entrada .pb-pin-c { background: var(--pin, #1E2A4A) !important; border: 2px solid #fff !important; }
-.pb-pin-t { position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%); background: none !important; box-shadow: none !important; color: var(--m-tinta) !important; padding: 0 !important; font: 800 11px var(--m-fuente) !important; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; pointer-events: none; }
-.pb-pin.entrada .pb-pin-t { background: var(--m-tinta) !important; color: #fff !important; padding: 2px 8px !important; border-radius: 999px; text-shadow: none; }
-.pb-mapa:not(.pb-cerca) .pb-pin:not(.entrada) .pb-pin-t { display: none; }
-.pb-mapa:not(.pb-cerca) .pb-pin:not(.entrada) .pb-pin-c { width: 18px; height: 18px; border-width: 1.5px !important; }
 .pb-leyenda li .insignia { flex: none; }
 .paso-inicio .pb-paso-i { background: var(--m-azul); }
 .paso-fin .pb-paso-i { background: var(--m-azul); }
@@ -258,8 +237,6 @@ body { background: #E9EDF1; }
 /* insignias de la lista y la ficha: el ícono centrado en el disco (la regla de los textos de la lista no debe aplicarse) */
 .pb-app .pb-lista .insignia, .pb-app .pb-ficha-cab .insignia, .pb-app .pb-leyenda .insignia { display: inline-grid; place-items: center; flex-direction: initial; }
 .pb-app .insignia svg { display: block; }
-.pb-pin-c { display: grid !important; place-items: center; }
-.pb-pin-c svg { display: block; }
 
 /* buscador: la barra de categorías no se encoge; solo la lista se desplaza */
 .pb-buscador > .pb-busca-fila, .pb-buscador > .foco-nav { flex: none; }
@@ -412,18 +389,11 @@ body { background: #E9EDF1; }
 /* íconos del mapa: el mapa los mueve en cada cuadro; cada uno en su capa y sin sombras, filtros ni animaciones (si no,
    se repintaban todos en cada cuadro y el recorrido iba a saltos) */
 .ligero .maplibregl-marker { will-change: transform; }
-.ligero .pb-pin-c, .ligero .pb-pin-t, .ligero .marca-origen b { box-shadow: none !important; }
-.ligero .pb-pin-t { text-shadow: none !important; }
-.ligero .pb-pin:not(.entrada) .pb-pin-t { background: rgba(255, 255, 255, .9) !important; border-radius: 4px; padding: 0 3px !important; }
-.ligero .pb-pin.privado { filter: none; }
-.ligero .pb-pin { transition: none; }
 .ligero .marca-origen i { animation: none; opacity: .25; }
 .ligero .marca-destino svg { filter: none; animation: none; }
 .pb-lista .guia-n { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #EEF1F5; color: #4A586C; font: 800 .72rem/1.6 var(--m-fuente); vertical-align: 2px; }
 
 /* baños privados (de una habitación o un consultorio): se ven en el mapa, atenuados y solo de cerca; no son destino */
-.pb-pin.privado { opacity: .5; filter: grayscale(.6); }
-.pb-mapa:not(.pb-medio) .pb-pin.privado { display: none; }
 
 /* flecha del recorrido en modo ligero (tótem): un ícono que el mapa solo mueve y gira */
 .pb-flecha-ligera { pointer-events: none; line-height: 0; }
@@ -619,3 +589,16 @@ body { background: #E9EDF1; }
 /* el menú de pisos se abre a la izquierda de la columna, alineado abajo con el botón del piso */
 .pb-der-guia .pb-pisos { position: absolute; right: calc(100% + 8px); bottom: 0; width: max-content; max-width: calc(100vw - 80px); max-height: 100cqh; overflow: auto; }
 @container (max-height: 206px) { .pb-der-guia > * { visibility: hidden; pointer-events: none; } }
+
+/* ---------- marcas de la ruta (2D y Plano): el origen y el destino con su nombre, lo más visible del mapa ---------- */
+.marca-nombre { position: absolute; left: 50%; transform: translateX(-50%); padding: 4px 11px; border: 2px solid #fff; border-radius: 999px; background: #2355E6; color: #fff; font: 800 13px/1.2 var(--m-fuente); white-space: nowrap; box-shadow: 0 2px 8px rgba(20, 30, 45, .25); pointer-events: none; }
+.marca-origen .marca-nombre { top: 26px; }
+.marca-origen b { background: #2355E6; width: 22px; height: 22px; margin: -11px; }
+.marca-origen i { background: #2355E6; width: 46px; height: 46px; margin: -23px; }
+.marca-origen .marca-nombre.arriba { top: auto; bottom: 26px; }
+.marca-destino .marca-nombre.abajo { bottom: auto; top: calc(100% + 6px); }
+.marca-destino .marca-nombre { bottom: calc(100% + 4px); background: #B51F2C; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.pb-mapa .maplibregl-marker:has(.marca-destino), .pb-mapa .maplibregl-marker.marca-destino, .pb-mapa .maplibregl-marker.marca-sigue { z-index: 5; }
+.insertado-totem .marca-nombre { font-size: 18px; padding: 6px 15px; }
+.insertado-totem .marca-sigue { font-size: 1.15rem; }
+.ligero .marca-nombre, .ligero .marca-origen b { box-shadow: none; }
