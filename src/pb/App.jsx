@@ -12,7 +12,7 @@ import { listaPasos } from './pasoAPaso.js'
 import { Mapa } from './Mapa.jsx'
 import { Hoja } from './Hoja.jsx'
 import { Clave, PanelAdmin } from './Admin.jsx'
-import { cambiarAmbiente, eliminarAmbiente, eliminarLugar, restaurarAmbiente } from './editor.js'
+import { cambiarAmbiente, eliminarAmbiente, eliminarLugar, restaurarAmbiente, revertirAmbiente, totalPendientes } from './editor.js'
 import { Cargando } from './Cargando.jsx'
 import { BarraFoco, Dock } from './Hud.jsx'
 import { agruparGuia, buscarLugar, juntarIguales } from './guia.js'
@@ -439,13 +439,18 @@ export default function App() {
   const [admin, setAdmin] = useState(MODO_ADMIN)
   const [pedirClave, setPedirClave] = useState(false)
   const [cambios, setCambios] = useState(() => (MODO_ADMIN ? aFormato2(null) : leerCambios()))
+  // configuración tal como llegó (de OM3 o de este navegador): lo que difiere de ella son los cambios de esta sesión
+  const [base, setBase] = useState(cambios)
   // selección en el plano del administrador: { tipo: 'dest', id } | { tipo: 'lugar', datos } | { tipo: 'trazo', paso, puntos }
   const [pick, setPick] = useState(null)
+  // ambiente abierto en el panel del editor (se elige en la lista o tocándolo en el mapa)
+  const [selAdmin, setSelAdmin] = useState(null)
   // «Salir» solo cierra el panel de administración y deja el mapa como estaba. Dentro de OM3 también avisa con
   // «mapa-salir»: OM3 decide si además cierra el editor (Panel de Control) o se queda donde está (Tótems → Mapas).
   const salirAdmin = () => {
     setAdmin(false)
     setPick(null)
+    setSelAdmin(null)
     if (MODO_ADMIN) window.parent.postMessage({ tipo: 'mapa-salir' }, PADRE)
   }
   const [pisoId, setPisoId] = useState(null)
@@ -535,6 +540,7 @@ export default function App() {
       // lo que manda OM3 (lo guardado, lo descartado) reemplaza a lo que se iba a recalcular de lo escrito
       clearTimeout(recalculo.current)
       setCambios(c)
+      setBase(c)
       cargar(c).catch(() => setAviso('No se pudo actualizar el plano. Se ve la versión anterior.'))
     }
     window.addEventListener('message', alRecibir)
@@ -560,6 +566,8 @@ export default function App() {
   const onCambiar = (id, patch) => conPiso((cp) => cambiarAmbiente(cp, id, patch))
   const onEliminar = (id) => { setPick(null); conPiso((cp) => eliminarAmbiente(cp, id)) }
   const onRestaurar = (id) => conPiso((cp) => restaurarAmbiente(cp, id))
+  const basePiso = cambiosDelPiso(base, pisoId) || {}
+  const onRevertir = (id) => conPiso((cp) => revertirAmbiente(cp, basePiso, id))
   const onLugar = (l) => conPiso((cp) => ({ ...cp, lugares: [...cp.lugares.filter((x) => x.id !== l.id), l] }))
   const onQuitarLugar = (id) => { setPick(null); conPiso((cp) => eliminarLugar(cp, id)) }
   const onPaso = (p) => conPiso((cp) => ({ ...cp, pasos: [...cp.pasos, p] }))
@@ -568,6 +576,7 @@ export default function App() {
     // en OM3 se vuelve a lo guardado allá (OM3 responde con mapa-borrador); fuera, se borra todo lo local
     if (MODO_ADMIN) { setPick(null); window.parent.postMessage({ tipo: 'mapa-descartar' }, PADRE); return }
     try { if (CLAVE_LOCAL) localStorage.removeItem(CLAVE_LOCAL) } catch { /* nada que borrar */ }
+    setBase(aFormato2(null))
     guardar(aFormato2(null))
   }
   const redondo = (v) => Math.round(v * 100) / 100
@@ -583,7 +592,7 @@ export default function App() {
   const verPiso = (id) => {
     setPisosAbierto(false)
     if (!id || id === pisoId) return
-    setFicha(null); setHover(null)
+    setFicha(null); setHover(null); setSelAdmin(null)
     if (pisos[id]) { turno.current++; setD(pisos[id]); setPisoId(id) }
     else cargar(cambios, id).catch(() => setAviso('No se pudo cargar ese piso. Elígelo de nuevo para intentarlo.'))
   }
@@ -1022,6 +1031,8 @@ export default function App() {
       window.parent.postMessage(mensajeElegido(u, pisos[u.piso]?.piso?.nivel), PADRE)
       return
     }
+    // en el editor, tocar un lugar del mapa lo abre en el panel (mientras no se esté marcando un punto)
+    if (admin) { if (!pick) setSelAdmin(id); return }
     if (!l) { setFicha(null); return }
     setFicha(l)
   }
@@ -1073,8 +1084,10 @@ export default function App() {
 
       {/* columna izquierda: marca, búsqueda y ruta */}
       {admin && (
-        <PanelAdmin d={d} cambios={cambiosPiso} onCambiar={onCambiar} onEliminar={onEliminar} onRestaurar={onRestaurar} onLugar={onLugar} onQuitarLugar={onQuitarLugar} onPaso={onPaso} onQuitarPaso={onQuitarPaso}
-          onRestablecer={onRestablecer} pick={pick} onPick={setPick} enOm3={MODO_ADMIN}
+        <PanelAdmin d={d} cambios={cambiosPiso} base={basePiso} totalCambios={totalPendientes(base, cambios)} onCambiar={onCambiar} onEliminar={onEliminar} onRestaurar={onRestaurar} onRevertir={onRevertir}
+          onLugar={onLugar} onQuitarLugar={onQuitarLugar} onPaso={onPaso} onQuitarPaso={onQuitarPaso}
+          onRestablecer={onRestablecer} pick={pick} onPick={setPick} enOm3={MODO_ADMIN} sel={selAdmin} onSel={setSelAdmin} hover={hover} onHover={setHover}
+          onIr={(x, y) => mapa.current?.irA?.(x, y, 20.3)} pisos={(d?.edificio?.pisos || []).filter((p) => p.disponible)} onPiso={verPiso}
           onSalir={salirAdmin} />
       )}
 
