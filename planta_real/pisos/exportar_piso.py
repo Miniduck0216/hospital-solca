@@ -98,7 +98,8 @@ EXTRA = {
            ('', box(50.42, 74.12, 58.72, 77.15))],
     # subsuelo: cuartos que se abren a la circulación sin puerta dibujada (el dibujo los junta con el pasillo)
     'SB': [('AUDITORIO', box(44.95, 40.45, 62.8, 52.95)),
-           ('CAFETERÍA', box(96.95, 27.45, 99.6, 42.7)),
+           # (desde la cara este del muro que la separa del comedor del personal, MUROS_EXTRA)
+           ('CAFETERÍA', box(96.59, 27.45, 99.6, 42.7)),
            ('CONTROL 1', box(144.3, 58.6, 146.7, 60.3)), ('CONTROL 2', box(153.6, 58.6, 156.1, 60.3)),
            ('BODEGA', box(156.15, 58.6, 157.1, 60.3)), ('CONTROL', box(161.45, 58.6, 163.85, 60.3)),
            ('BODEGA', box(163.9, 58.6, 164.7, 60.3)),
@@ -134,6 +135,10 @@ BANOS_HUECO = {'SB', 'P1', 'P2', 'P3'}
 # muros dobles que el dibujo deja huecos por dentro (marco de la planta baja): en el piso 2, el muro entre las
 # habitaciones 207 y 205
 MUROS_EXTRA = {
+    # subsuelo: tramo sur del muro entre el comedor del personal y la cafetería, de la columna de y 33,15 al muro sur.
+    # El DWG lo dibuja con sus dos caras (x 96,19 y 96,59) en la capa AY, que el modelo no lee como muro, y quedaba
+    # abierto. En el hospital es cerrado y sin puerta
+    'SB': [box(96.19, 27.58, 96.59, 33.16)],
     'PB': [*[box(x - 0.22, y - 0.22, x + 0.22, y + 0.22) for x, y in   # columnas del área de medicina nuclear
              ((146.1, 57.4), (150.85, 57.4), (155.65, 57.4), (165.15, 57.4), (143.05, 51.7), (146.35, 48.1),
               (151.1, 48.1), (155.6, 52.8))],
@@ -240,6 +245,7 @@ PUERTAS_EXTRA = {
 }
 # partes de un ambiente que son exterior: al este de la cafetería, el techo de la planta baja (N +3.95)
 RECORTES = {
+    'SB': [box(96.19, 27.4, 96.59, 33.2)],   # el comedor del personal termina en el muro de la cafetería (MUROS_EXTRA)
     'P1': [box(58.86, 73.0, 63.0, 85.1)],
 }
 # mesas redondas con dos sillas (centro), en lugar del bloque que el dibujo hace con la mesa y sus sillas
