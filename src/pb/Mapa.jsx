@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { aLonLat, dePlano, rumbo, CATS } from './datos.js'
 import { Icono } from '../ui/mapa2d/Iconos.jsx'
 import { LIGERO, REDUCIR } from './rendimiento.js'
+import { respetarControles } from './zonasLibres.js'
 import { DISCO_2D, FACHADA_2D, FONDO_2D, MURO_2D, RUTA_2D, TINTA_2D, TRAMOS_ICONOS, encuadre, grupo2d, juntarIconos, nivelIcono, ordenIcono, rotuloDe, rotulosDe, tinta2d } from './estilo2d.js'
 
 const ESTILO = 'https://tiles.openfreemap.org/styles/positron'
@@ -278,6 +279,8 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     window.__mapa2d = map   // para revisar desde la consola o pruebas automáticas (como window.__vista3d)
     const ro = new ResizeObserver(() => map.resize())
     ro.observe(ref.current)
+    // los nombres e íconos no caen bajo los botones y paneles que flotan sobre el mapa
+    const sinControles = respetarControles(map, ref.current)
     let respaldo = false
     map.on('error', () => { if (!respaldo && !map.getSource('huella')) { respaldo = true; map.setStyle(FONDO) } })
     const preparar = () => {
@@ -402,10 +405,15 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       })
       // los destinos que todavía no tienen ícono ganan el sitio a los íconos (Emergencias junto a las puertas)
       if (map.getLayer('rotulos-16.5')) map.moveLayer('rotulos-16.5')
+      // la línea de la ruta no pisa ningún letrero: a lo largo de ella va un texto invisible (una «O» cada medio metro,
+      // un poco más ancha que la línea en cada zoom) que toma el sitio antes que todos los nombres e íconos. Lo que
+      // chocaría con la línea se aparta (el nombre de un ícono prueba otro lado) o se deja mientras haya ruta. Origen y
+      // destino llevan sus propias marcas
+      map.addSource('reserva-linea', { type: 'geojson', data: vacio })
+      if (fuente) map.addLayer({ id: 'reserva-linea', type: 'symbol', source: 'reserva-linea', layout: { 'text-field': 'O', 'text-font': fuente,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 17, 9 * ESCALA, 20, 17 * ESCALA, 22, 24 * ESCALA], 'text-allow-overlap': true, 'text-padding': 0 }, paint: { 'text-opacity': 0 } })
       // sitio de las marcas de la ruta («Usted está aquí» y el destino, que son de la página): un texto invisible que
       // aparta los nombres e íconos que quedarían tapados
-      map.addSource('reserva-linea', { type: 'geojson', data: vacio })
-      if (fuente) map.addLayer({ id: 'reserva-linea', type: 'symbol', source: 'reserva-linea', layout: { 'text-field': 'O', 'text-font': fuente, 'text-size': 12 * ESCALA, 'text-allow-overlap': true, 'text-padding': 0 }, paint: { 'text-opacity': 0 } }, 'iconos-0')
       map.addSource('reserva', { type: 'geojson', data: vacio })
       if (fuente) map.addLayer({ id: 'reserva', type: 'symbol', source: 'reserva', layout: { 'text-field': ['get', 'texto'], 'text-font': fuente, 'text-size': 15 * ESCALA, 'text-max-width': 60,
         'text-anchor': ['get', 'ancla'], 'text-offset': ['get', 'corre'], 'text-allow-overlap': true, 'text-padding': 8 }, paint: { 'text-opacity': 0 } })
@@ -457,7 +465,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     }
     map.on('style.load', preparar)
     if (map.isStyleLoaded()) preparar()
-    return () => { ro.disconnect(); cancelAnimationFrame(anim.current); map.remove(); mapa.current = null; dPintado.current = null }
+    return () => { ro.disconnect(); sinControles(); cancelAnimationFrame(anim.current); map.remove(); mapa.current = null; dPintado.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pisoMapa])
 
@@ -644,8 +652,8 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     const guarda = (c, texto, ancla, corre) => ({ type: 'Feature', properties: { texto, ancla, corre }, geometry: { type: 'Point', coordinates: c } })
     map.getSource('reserva').setData(FC([guarda(coords[0], origen ? 'Usted está aquí' : 'OO', iniArriba ? 'bottom' : 'top', [0, origen ? (iniArriba ? -1.2 : 1.2) : 0]), guarda(coords[0], 'OO', 'center', [0, 0]),
       ...(sigue ? [guarda(coords[coords.length - 1], `OO${sigue.texto}`, 'left', [-1, 0])] : finAbajo ? [guarda(coords[coords.length - 1], 'OO\nOO\nOO', 'bottom', [0, 0]), guarda(coords[coords.length - 1], fin.textContent, 'top', [0, 0.6])] : [guarda(coords[coords.length - 1], `${fin.textContent}\nOO\nOO\nOO`, 'bottom', [0, 0])])]))
-    // y los nombres comunes tampoco van sobre la línea
-    map.getSource('reserva-linea').setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: cadaTantos(P, 1.5).map(([x, y]) => aLonLat(x, y)) } })
+    // y ningún nombre ni ícono va sobre la línea
+    map.getSource('reserva-linea').setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: [...cadaTantos(P, 0.5), P[P.length - 1]].map(([x, y]) => aLonLat(x, y)) } })
     marcasRuta.current.push(new maplibregl.Marker({ element: ini }).setLngLat(coords[0]).addTo(map))
     marcasRuta.current.push(new maplibregl.Marker({ element: fin, anchor: sigue ? 'left' : 'bottom', offset: sigue ? [-14, 0] : [0, 0] }).setLngLat(coords[coords.length - 1]).addTo(map))
     encuadrar(ruta.pts)
