@@ -20,7 +20,7 @@ import { LIGERO, REDUCIR, enReposo } from './rendimiento.js'
 import { CambioPiso } from './CambioPiso.jsx'
 import { Icono, Insignia } from '../ui/mapa2d/Iconos.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
-import { MEDIA_CELULAR, columnaGuia, esCelular, vistaPermitida } from './controlesGuia.js'
+import { MEDIA_CELULAR, columnaGuia, esCelular, vistaPermitida, vistasPara } from './controlesGuia.js'
 import { TapReveal } from './TapReveal.jsx'
 import { avisadorActividad, coordDe, idGlobal, idValido, leerModo, lugarDestino, lugarLibre, mensajeDestino, mensajeElegido, origenesSinDestino, pinDe, pisoDeId } from './elegir.js'
 
@@ -473,8 +473,8 @@ export default function App() {
     m.addEventListener?.('change', f)
     return () => m.removeEventListener?.('change', f)
   }, [])
-  // en el celular del modo guía no hay 3D (también si OM3 o el enlace lo piden)
-  useEffect(() => { if (guiaCel && modo === '3d') setModo('2d') }, [guiaCel, modo])
+  // una vista que no se ofrece (el 3D en el celular del modo guía, o apagado en opciones.js) es 2D, la pida quien la pida
+  useEffect(() => { if (vistaPermitida(modo, guiaCel) !== modo) setModo('2d') }, [guiaCel, modo])
   // la columna de controles del celular del modo guía empieza bajo la barra de arriba (y la de navegación, si está)
   const obsCol = useRef(null)
   const refCol = useCallback((el) => {
@@ -772,7 +772,7 @@ export default function App() {
     if (!dest && !todosListos) return
     setPedido(null)
     setBuscando(null); setFicha(null)
-    if (VISTAS.includes(pedido.vista)) setModo(pedido.vista)
+    if (VISTAS.includes(pedido.vista)) setModo(vistaPermitida(pedido.vista, guiaCel))
     if (ori) setOrigen(ori)
     if (dest) {
       setDestino(dest); if (pedido.recorrer) autoRecorrer.current = true
@@ -983,7 +983,7 @@ export default function App() {
     setDestino(null)
     // vuelve al lugar del tótem (?origen=); sin él, a la Puerta 1
     setOrigen(lugarOrigen(PARAMS.get('origen')) || porId['entrada-puerta-1'] || lugares.find((l) => l.entrada) || null)
-    setModo(VISTA_INICIAL)
+    setModo(vistaPermitida(VISTA_INICIAL, guiaCel))
     if (pisoId !== (d?.edificio?.pisoInicial || 'PB')) verPiso(d?.edificio?.pisoInicial || 'PB')
     setTimeout(() => vista()?.centrar?.(), 300)
   }
@@ -1225,7 +1225,7 @@ export default function App() {
         {!VER && !guiaCel && <div className="pb-seg pb-modo" role="tablist" aria-label="Vista">
           <button role="tab" aria-selected={modo === '2d'} onClick={() => setModo('2d')}>2D</button>
           <button role="tab" aria-selected={modo === 'plano'} onClick={() => setModo('plano')} title="El plano del piso, para guiarse como en un navegador">Plano</button>
-          <button role="tab" aria-selected={modo === '3d'} onClick={() => setModo('3d')}>3D</button>
+          {vistasPara(guiaCel).includes('3d') && <button role="tab" aria-selected={modo === '3d'} onClick={() => setModo('3d')}>3D</button>}
         </div>}
         <Dock items={VER ? [
           { id: 'mas', icono: 'mas', titulo: 'Acercar', onClick: () => vista()?.acercar() },

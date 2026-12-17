@@ -2,18 +2,20 @@
 // En una pantalla angosta los controles van en una sola columna pegada a la derecha, entre la barra de arriba y la
 // hoja de la ruta: solo 2D y Plano (sin 3D), acercar, alejar, centrar y el piso. La brújula no va.
 
+import { VISTA_3D } from './opciones.js'
+
 export const MEDIA_CELULAR = '(max-width: 700px)'
 
 export const esCelular = () => typeof window !== 'undefined' && !!window.matchMedia?.(MEDIA_CELULAR).matches
 
-/** Vistas que se ofrecen: en el celular del modo guía no hay 3D. */
-export function vistasPara(guiaCel) {
-  return guiaCel ? ['2d', 'plano'] : ['2d', 'plano', '3d']
+/** Vistas que se ofrecen: el 3D solo con su interruptor encendido (opciones.js) y nunca en el celular del modo guía. */
+export function vistasPara(guiaCel, con3D = VISTA_3D) {
+  return guiaCel || !con3D ? ['2d', 'plano'] : ['2d', 'plano', '3d']
 }
 
 /** Vista con la que se queda la página: si la pedida no se ofrece, la 2D. */
-export function vistaPermitida(vista, guiaCel) {
-  return vistasPara(guiaCel).includes(vista) ? vista : '2d'
+export function vistaPermitida(vista, guiaCel, con3D = VISTA_3D) {
+  return vistasPara(guiaCel, con3D).includes(vista) ? vista : '2d'
 }
 
 const DOCK_GUIA = ['mas', 'menos', 'centrar', 'piso']

@@ -62,7 +62,7 @@ function Confirmar({ titulo, texto, boton, onSi, onNo }) {
 
 const TIPOS_PASO = {
   abrir: { nombre: 'Abrir paso', ayuda: 'Toca dos puntos a través de un muro: se abre un vano de 1 m (una puerta que el plano no tiene).' },
-  cerrar: { nombre: 'Cerrar paso', ayuda: 'Toca los puntos del muro nuevo: la ruta ya no pasa por ahí (se dibuja en 2D y 3D).' },
+  cerrar: { nombre: 'Cerrar paso', ayuda: 'Toca los puntos del muro nuevo: la ruta ya no pasa por ahí (se dibuja en el mapa).' },
   linea: { nombre: 'Línea de recorrido', ayuda: 'Toca los puntos del recorrido de pacientes, como una línea verde del plano.' },
 }
 
@@ -120,7 +120,7 @@ export function PanelAdmin({ d, cambios, onCambiar, onEliminar, onRestaurar, onL
         <button className="btn-claro" onClick={onSalir}>Salir</button>
       </div>
       <p className="admin-nota">
-        {enOm3 ? 'Los cambios se ven en el tótem cuando se pulsa «Guardar cambios» en OM3.' : 'Los cambios se guardan solo en este navegador.'} Se aplican igual en 2D y en 3D.
+        {enOm3 ? 'Los cambios se ven en el tótem cuando se pulsa «Guardar cambios» en OM3.' : 'Los cambios se guardan solo en este navegador.'}
       </p>
       <div className="pb-seg admin-pestanas" role="tablist">
         {[['ambientes', 'Ambientes'], ['lugares', 'Lugares nuevos'], ['pasos', 'Pasos y muros']].map(([k, t]) => (
