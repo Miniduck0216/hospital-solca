@@ -167,6 +167,18 @@ async function imagenesPines(map, lista, vivo) {
   }
 }
 
+// «P» de los parqueaderos: disco gris azulado con borde blanco (26 px, dibujado al doble para pantallas densas)
+function imagenParqueo() {
+  const r = 2, t = 26 * r, c = document.createElement('canvas')
+  c.width = c.height = t
+  const g = c.getContext('2d')
+  g.beginPath(); g.arc(t / 2, t / 2, t / 2 - 2 * r, 0, Math.PI * 2)
+  g.fillStyle = '#5B6880'; g.fill(); g.lineWidth = 2 * r; g.strokeStyle = '#FFFFFF'; g.stroke()
+  g.fillStyle = '#FFFFFF'; g.font = `700 ${14 * r}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'
+  g.fillText('P', t / 2, t / 2 + r)
+  return g.getImageData(0, 0, t, t)
+}
+
 export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, origen, aqui = null, destino, pin = null, foco, hover, onElegir, onHover, lugaresIcono, pick = false, onPick, recorrer = false, pausa = false, onFinRecorrer, onAvance, desde, trazo = null, plano = false, libre = false, onLibre, editor = false }, fwd) {
   const ref = useRef(null)
   const mapa = useRef(null)
@@ -303,8 +315,10 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
             paint: { 'text-color': '#6B7480', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.4 } })
         }
       }
-      map.addLayer({ id: 'parqueos', type: 'circle', source: 'parqueos', minzoom: 16, paint: { 'circle-color': '#5B6880', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 16, 7, 20, 13], 'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 2 } })
-      if (fuente) map.addLayer({ id: 'parqueos-txt', type: 'symbol', source: 'parqueos', minzoom: 16, layout: { 'text-field': 'P', 'text-font': fuente, 'text-size': ['interpolate', ['linear'], ['zoom'], 16, 10, 20, 17], 'text-allow-overlap': true }, paint: { 'text-color': '#FFFFFF' } })
+      // parqueaderos: un ícono «P» que cede el sitio a los nombres e íconos del hospital (va debajo de ellos y se oculta
+      // si los taparía, como «Entrada principal» junto a la Puerta 1 en el celular)
+      if (!map.hasImage('parqueo')) map.addImage('parqueo', imagenParqueo(), { pixelRatio: 2 })
+      map.addLayer({ id: 'parqueos', type: 'symbol', source: 'parqueos', minzoom: 16, layout: { 'icon-image': 'parqueo', 'icon-size': ['interpolate', ['linear'], ['zoom'], 16, 0.55, 20, 1], 'icon-padding': 2 } })
       // edificio: losa clara con sombra suave
       map.addLayer({ id: 'viseras', type: 'fill', source: 'viseras', paint: { 'fill-color': '#E9ECF1', 'fill-opacity': 0.8 } })
       // perfil del hospital (planta baja) bajo los pisos altos: losa gris clara con su borde
