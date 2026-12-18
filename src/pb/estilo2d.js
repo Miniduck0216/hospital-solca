@@ -7,6 +7,14 @@ export const FONDO_2D = {
   circulacion: '#FCFBF8', espera: '#E4F1E6', consulta: '#DCE7F8', administracion: '#FBE8CB', farmacia: '#E5DBF7',
   banos: '#D2EBF1', escaleras: '#CFD6E1', ascensores: '#CFD6E1', publico: '#EBEFF6', interno: '#E1E5EB',
 }
+// techo de los cuartos en relieve (bloques bajos): el mismo tono de FONDO_2D, un paso más intenso para que cada tipo
+// de lugar se distinga también con el edificio entero a la vista. Pasillos y salas de espera no tienen bloque
+export const BLOQUE_2D = {
+  consulta: '#C6D8F6', administracion: '#F6DAAE', farmacia: '#D6C7F3', banos: '#BCE1EA', escaleras: '#C2CBD9',
+  ascensores: '#C2CBD9', publico: '#D9E1EE', interno: '#DADEE5', espera: '#D3E8D7', circulacion: '#EEEDE8',
+}
+// muros en relieve: claros por encima (separan los techos de color) y su pie, una línea oscura, marca el contorno
+export const MURO_TECHO_2D = '#FAFBFD'
 export const MURO_2D = '#8792A5'
 export const FACHADA_2D = '#4D5B73'
 // tinta de los nombres (contraste de 4,5 o más sobre su fondo, ver la prueba)
