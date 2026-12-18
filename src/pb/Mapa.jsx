@@ -10,7 +10,7 @@ import { aLonLat, dePlano, rumbo, CATS } from './datos.js'
 import { Icono } from '../ui/mapa2d/Iconos.jsx'
 import { LIGERO, REDUCIR } from './rendimiento.js'
 import { respetarControles } from './zonasLibres.js'
-import { DISCO_2D, FACHADA_2D, FONDO_2D, MURO_2D, RUTA_2D, TINTA_2D, TRAMOS_ICONOS, encuadre, grupo2d, juntarIconos, nivelIcono, ordenIcono, rotuloDe, rotulosDe, tinta2d } from './estilo2d.js'
+import { BLOQUE_2D, DISCO_2D, FACHADA_2D, MURO_TECHO_2D, FONDO_2D, MURO_2D, RUTA_2D, TINTA_2D, TRAMOS_ICONOS, encuadre, grupo2d, juntarIconos, nivelIcono, ordenIcono, rotuloDe, rotulosDe, tinta2d } from './estilo2d.js'
 
 const ESTILO = 'https://tiles.openfreemap.org/styles/positron'
 const FONDO = { version: 8, sources: {}, layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': '#ECEFF3' } }] }
@@ -18,8 +18,13 @@ const FC = (features) => ({ type: 'FeatureCollection', features })
 const relleno = (k) => (CATS[k] || CATS.otro).relleno
 // textos e íconos un poco más grandes en el tótem (se mira de pie, a un brazo de distancia)
 const ESCALA = LIGERO ? 1.3 : 1
-// inclinación del 2D: leve, para dar profundidad sin deformar los nombres
-const INCLINACION = 28
+// inclinación del 2D: la de antes del rediseño, para que se lea el relieve de cuartos y muros (los nombres van
+// siempre de frente a la pantalla, no se deforman)
+const INCLINACION = 40
+// relieve del 2D: cuartos como bloques bajos y muros un poco más altos que les hacen de borde. Pasillos y salas de
+// espera quedan en el piso. Bajos a propósito: dan volumen sin tapar la ruta ni los nombres
+const ALTO = 0.8
+const ALTO_MURO = 1.15
 // el único color fuerte del mapa: destino, ruta y flecha del recorrido
 const AZUL = RUTA_2D.linea
 // velocidad de la flecha del recorrido en metros por segundo (antes 1,3 y 2,6: se veía lenta)
@@ -36,7 +41,7 @@ const lineas = (lista) => FC(lista.map((l) => ({ type: 'Feature', properties: {}
 function capas(d) {
   const amb = FC(d.ambientes.filter((a) => a.pg.length).map((a) => ({
     type: 'Feature', id: Number(a.id.slice(1)),
-    properties: { id: a.id, color: esPlano(a) ? relleno(a.cat === 'espera' ? 'espera' : 'circulacion') : relleno(a.cat), color2d: FONDO_2D[grupo2d(a)] },
+    properties: { id: a.id, color: esPlano(a) ? relleno(a.cat === 'espera' ? 'espera' : 'circulacion') : relleno(a.cat), color2d: FONDO_2D[grupo2d(a)], bloque: BLOQUE_2D[grupo2d(a)], alto: esPlano(a) ? 0 : ALTO },
     geometry: { type: 'Polygon', coordinates: anillos(a.pg) },
   })))
   // parqueaderos: solo una señal «P» en el centro de cada uno (el área ya se ve en el mapa base)
@@ -73,7 +78,7 @@ function capas(d) {
 
 // vista Plano: el plano del piso visto de frente (sin inclinación), como un mapa de navegación sobre el dibujo del
 // DWG: muros oscuros, ventanas, puertas y muebles. Se cambia sin recrear el mapa: solo se muestran u ocultan capas
-const CAPAS_2D = ['ventanas-2d', 'muros', 'muros-linea', 'fachada', 'puertas', 'barandas']
+const CAPAS_2D = ['bloques-sombra', 'ambientes-3d', 'ventanas-2d', 'muros-pie', 'muros', 'fachada', 'puertas', 'barandas', 'viseras-3d']
 const CAPAS_PLANO = ['plano-muebles', 'plano-muebles-borde', 'plano-trazos', 'plano-arcos', 'plano-ventanas', 'plano-muros']
 const colorPiso = (plano) => ['case', ['boolean', ['feature-state', 'destino'], false], RUTA_2D.destino, ['get', plano ? 'color' : 'color2d']]
 // rótulos: una capa por cada medio nivel de zoom (maplibre solo compara el zoom entero en los filtros). Las de los más
@@ -327,7 +332,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       // perfil del hospital (planta baja) bajo los pisos altos: losa gris clara con su borde
       map.addLayer({ id: 'perfil', type: 'fill', source: 'perfil', paint: { 'fill-color': '#E3E7ED', 'fill-opacity': 0.9 } })
       map.addLayer({ id: 'perfil-borde', type: 'line', source: 'perfil', paint: { 'line-color': '#9AA6B6', 'line-width': 1.2 } })
-      if (!LIGERO) map.addLayer({ id: 'huella-sombra', type: 'line', source: 'huella', layout: { 'line-join': 'round' }, paint: { 'line-color': '#4A5D78', 'line-width': 14, 'line-opacity': 0.14, 'line-blur': 10, 'line-translate': [0, 4] } })
+      map.addLayer({ id: 'huella-sombra', type: 'line', source: 'huella', layout: { 'line-join': 'round' }, paint: { 'line-color': '#4A5D78', 'line-width': 14, 'line-opacity': 0.14, 'line-blur': 10, 'line-translate': [0, 4] } })
       map.addLayer({ id: 'huella', type: 'fill', source: 'huella', paint: { 'fill-color': FONDO_2D.circulacion } })
       // piso de cada ambiente (plano): pasillos y salas de espera se ven aquí; es también la capa que recibe el clic
       map.addLayer({ id: 'ambientes', type: 'fill', source: 'ambientes', paint: { 'fill-color': colorPiso(false) } })
@@ -335,11 +340,20 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       const grosor = (a, b, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 16, a, 19, b, 22, c]
       // ventanas y mamparas: vidrio celeste, para que el contorno se lea cerrado
       map.addLayer({ id: 'ventanas-2d', type: 'fill', source: 'ventanas', minzoom: 17.5, paint: { 'fill-color': '#A7C6DF' } })
-      // muros: un solo color, con un trazo del mismo color que les da un grosor parejo en cada zoom (los tabiques finos no
-      // se pierden de lejos ni parpadean)
-      map.addLayer({ id: 'muros', type: 'fill', source: 'muros', paint: { 'fill-color': MURO_2D, 'fill-antialias': false } })
-      map.addLayer({ id: 'muros-linea', type: 'line', source: 'muros', layout: { 'line-join': 'round' }, paint: { 'line-color': MURO_2D, 'line-width': grosor(0.3, 1, 1.6) } })
-      map.addLayer({ id: 'barandas', type: 'fill', source: 'barandas', minzoom: 18, paint: { 'fill-color': '#B4BDCB' } })
+      // relieve: una sombra suave al pie de cada bloque (de cerca), los cuartos como bloques
+      // bajos del color de su tipo y, encima, los muros claros un poco más altos con una línea oscura en su pie que
+      // marca el contorno de cada cuarto. La luz viene de arriba a la izquierda de la pantalla: los techos quedan claros
+      // y los costados un tono más oscuros
+      map.setLight({ anchor: 'viewport', color: '#FFFFFF', intensity: 0.38, position: [1.25, 210, 38] })
+      map.addLayer({ id: 'bloques-sombra', type: 'line', source: 'ambientes', minzoom: 18, filter: ['>', ['get', 'alto'], 0], layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#2B3A55', 'line-opacity': 0.16, 'line-blur': 3, 'line-width': grosor(1.5, 4, 8), 'line-translate': [1.5, 2.5], 'line-translate-anchor': 'viewport' } })
+      map.addLayer({ id: 'ambientes-3d', type: 'fill-extrusion', source: 'ambientes', filter: ['>', ['get', 'alto'], 0], paint: {
+        'fill-extrusion-color': ['case', ['boolean', ['feature-state', 'destino'], false], RUTA_2D.destino, ['boolean', ['feature-state', 'hover'], false], '#B5CBF3', ['get', 'bloque']],
+        'fill-extrusion-height': ['get', 'alto'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true,
+      } })
+      map.addLayer({ id: 'muros-pie', type: 'line', source: 'muros', layout: { 'line-join': 'round' }, paint: { 'line-color': MURO_2D, 'line-width': grosor(0.4, 1.1, 1.8) } })
+      map.addLayer({ id: 'muros', type: 'fill-extrusion', source: 'muros', paint: { 'fill-extrusion-color': MURO_TECHO_2D, 'fill-extrusion-height': ALTO_MURO, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true } })
+      map.addLayer({ id: 'barandas', type: 'fill-extrusion', source: 'barandas', paint: { 'fill-extrusion-color': '#B4BDCB', 'fill-extrusion-height': 1.0, 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 1 } })
       // pasos abiertos desde el editor (puertas que el plano no tiene): el vano en el muro; en el editor, en verde
       map.addLayer({ id: 'pasos', type: 'line', source: 'pasos', paint: { 'line-color': cb.current.editor ? '#2E9D5B' : FONDO_2D.circulacion, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 17, 1.5, 22, 24] } })
       // borde del edificio, más oscuro: separa el interior de la calle
@@ -347,6 +361,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       // puertas: una raya clara en el vano, solo de cerca
       map.addLayer({ id: 'puertas', type: 'line', source: 'puertas', minzoom: 19, paint: { 'line-color': '#B4BDCB', 'line-width': ['interpolate', ['linear'], ['zoom'], 19, 0.8, 21, 2] } })
       // mamparas de vidrio: el vano abierto con su línea de vidrio (en 2D y en Plano)
+      map.addLayer({ id: 'viseras-3d', type: 'fill-extrusion', source: 'viseras', paint: { 'fill-extrusion-color': '#E9ECF1', 'fill-extrusion-height': 4.2, 'fill-extrusion-base': 3.7, 'fill-extrusion-opacity': 0.6 } })
       map.addLayer({ id: 'mamparas', type: 'line', source: 'mamparas', minzoom: 17.5, paint: { 'line-color': '#6E9CC4', 'line-width': ['interpolate', ['linear'], ['zoom'], 17.5, 1, 21, 3] } })
       // borde del lugar bajo el cursor (o señalado en una lista) y del destino
       map.addLayer({ id: 'ambientes-borde', type: 'line', source: 'ambientes', layout: { 'line-join': 'round' }, paint: {
@@ -421,7 +436,16 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       for (const id of ['caminante-halo', 'caminante-dir']) map.moveLayer(id)
       // interacción: resaltar al pasar el cursor y elegir con clic
       let hoverId = null
-      const ambienteEn = (punto) => map.queryRenderedFeatures(punto, { layers: ['ambientes'] })[0] || null
+      // con el mapa inclinado, lo que se ve bajo el cursor es el techo del bloque (no su piso, que queda un poco más
+      // abajo en pantalla): primero los bloques (MapLibre los ordena por cercanía a la cámara) y si no, los pisos planos
+      const ambienteEn = (punto) => {
+        if (!cb.current.plano) {
+          const b = map.queryRenderedFeatures(punto, { layers: ['ambientes-3d'] })
+          if (b.length) return b[0]
+          return map.queryRenderedFeatures(punto, { layers: ['ambientes'], filter: ['==', ['get', 'alto'], 0] })[0] || null
+        }
+        return map.queryRenderedFeatures(punto, { layers: ['ambientes'] })[0] || null
+      }
       const iconoEn = (punto) => map.queryRenderedFeatures([[punto.x - 4, punto.y - 4], [punto.x + 4, punto.y + 4]], { layers: CAPAS_ICONO })[0] || null
       const soltar = () => {
         if (hoverId !== null) map.setFeatureState({ source: 'ambientes', id: hoverId }, { hover: false })

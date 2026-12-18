@@ -3,7 +3,7 @@ import './fetchPublic.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cargarDatos, cargarEdificio } from '../src/pb/datos.js'
-import { DISCO_2D, FONDO_2D, TINTA_2D, TRAMOS_ICONOS, cuerdas, encuadre, esDestacado, grupo2d, juntarIconos, nivelIcono, rotuloDe, rotulosDe, tinta2d, zoomBase } from '../src/pb/estilo2d.js'
+import { BLOQUE_2D, DISCO_2D, FONDO_2D, TINTA_2D, TRAMOS_ICONOS, cuerdas, encuadre, esDestacado, grupo2d, juntarIconos, nivelIcono, rotuloDe, rotulosDe, tinta2d, zoomBase } from '../src/pb/estilo2d.js'
 
 const edificio = await cargarEdificio()
 const pisos = {}
@@ -14,7 +14,7 @@ const contraste = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q -
 
 test('los nombres tienen contraste AA (4,5) sobre el fondo de su ambiente y sobre el halo blanco', () => {
   const grupos = { circulacion: 'circulacion', espera: 'espera', consulta: 'consulta', administracion: 'administracion', farmacia: 'farmacia', interno: 'interno', publico: 'normal', banos: 'normal', escaleras: 'normal' }
-  for (const [g, t] of Object.entries(grupos)) for (const fondo of [FONDO_2D[g], '#FFFFFF']) {
+  for (const [g, t] of Object.entries(grupos)) for (const fondo of [FONDO_2D[g], BLOQUE_2D[g], '#FFFFFF']) {
     const c = contraste(TINTA_2D[t], fondo)
     assert.ok(c >= 4.5, `${g}: ${TINTA_2D[t]} sobre ${fondo} = ${c.toFixed(2)}`)
   }
