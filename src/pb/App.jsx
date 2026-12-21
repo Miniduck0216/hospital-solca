@@ -22,7 +22,7 @@ import { Icono, Insignia } from '../ui/mapa2d/Iconos.jsx'
 import { ErrorBoundary } from './ErrorBoundary.jsx'
 import { MEDIA_CELULAR, columnaGuia, esCelular, vistaPermitida, vistasPara } from './controlesGuia.js'
 import { TapReveal } from './TapReveal.jsx'
-import { avisadorActividad, coordDe, idGlobal, idValido, leerModo, lugarDestino, lugarLibre, mensajeDestino, mensajeElegido, origenesSinDestino, pinDe, pisoDeId } from './elegir.js'
+import { avisadorActividad, coordDe, idGlobal, idValido, leerModo, lugarDestino, lugarLibre, mensajeDestino, mensajeElegido, origenesSinDestino, pausaTotem, pinDe, pisoDeId } from './elegir.js'
 
 const Vista3D = lazy(() => import('./Vista3D.jsx').then((m) => ({ default: m.Vista3D })))
 
@@ -707,13 +707,25 @@ export default function App() {
   // El mapa responde { tipo: 'mapa-listo' } al cargar el primer piso y { tipo: 'mapa-pisos-listos' } con todos, y
   // { tipo: 'mapa-destino', id, nombre, piso } al trazar la ruta de un mapa-ir (id: el de destino o el elegido de destinos)
   // y { tipo: 'mapa-actividad' } mientras el paciente lo usa (ver avisarActividad)
+  // { tipo: 'mapa-pausa' }: OM3 cerró el mapa (el iframe solo queda oculto, el navegador no lo frena). El recorrido
+  // queda en pausa (la ruta se conserva; el paciente sigue con ▶), el 2D y el 3D dejan de dibujar y no se manda
+  // mapa-actividad. { tipo: 'mapa-seguir' }: OM3 lo vuelve a mostrar; el mapa se ajusta al tamaño y se repinta una
+  // vez, sin reanudar solo el recorrido. Sin estos mensajes (OM3 anterior) el mapa siempre está activo.
   const [pedido, setPedido] = useState(null)
   const reiniciarRef = useRef(() => {})
+  const [dormido, setDormido] = useState(false)
+  const dormidoRef = useRef(false)
+  dormidoRef.current = dormido
   useEffect(() => {
     if (!PADRE_TOTEM) return
     const alRecibir = (e) => {
       if (e.origin !== PADRE_TOTEM || e.source !== window.parent || !e.data || typeof e.data !== 'object') return
-      if (e.data.tipo === 'mapa-ir') setPedido({ ...e.data, t: Date.now() })
+      const pausaNueva = pausaTotem(e.data)
+      if (pausaNueva !== null) {
+        dormidoRef.current = pausaNueva
+        if (pausaNueva) setPausa(true)
+        setDormido(pausaNueva)
+      } else if (e.data.tipo === 'mapa-ir') setPedido({ ...e.data, t: Date.now() })
       else if (e.data.tipo === 'mapa-reiniciar') reiniciarRef.current()
       else if (e.data.tipo === 'mapa-config' && e.data.cambios && typeof e.data.cambios === 'object' && e.data.cambios.pisos && typeof e.data.cambios.pisos === 'object') {
         setConfigNueva({ c: aFormato2(e.data.cambios), t: Date.now() })
@@ -726,7 +738,7 @@ export default function App() {
   // sesión del tótem se cerraba por inactividad con el mapa en pantalla. Se avisa con cada toque o tecla y, mientras
   // el personaje camina la ruta (sin toques), cada pocos segundos. Como mucho un aviso cada 5 s (avisadorActividad).
   const avisarActividad = useMemo(
-    () => (PADRE_TOTEM ? avisadorActividad((m) => window.parent.postMessage(m, PADRE_TOTEM)) : null),
+    () => (PADRE_TOTEM ? avisadorActividad((m) => window.parent.postMessage(m, PADRE_TOTEM), { activo: () => !dormidoRef.current }) : null),
     [],
   )
   useEffect(() => {
@@ -736,11 +748,11 @@ export default function App() {
     return () => eventos.forEach((n) => window.removeEventListener(n, avisarActividad, { capture: true }))
   }, [avisarActividad])
   useEffect(() => {
-    if (!avisarActividad || !(recorrer || transicion)) return
+    if (!avisarActividad || !(recorrer || transicion) || dormido) return
     avisarActividad()
     const t = setInterval(avisarActividad, 5000)
     return () => clearInterval(t)
-  }, [avisarActividad, recorrer, transicion])
+  }, [avisarActividad, recorrer, transicion, dormido])
   // { tipo: 'mapa-config', cambios }: OM3 publicó otra configuración (se guardó el editor del mapa). Se aplica sin
   // recargar la página ni mover la cámara, pero no en medio de una ruta: espera a que el paciente termine (sin
   // destino ni recorrido, como queda tras mapa-reiniciar). Primero el piso a la vista; los demás, en reposo.
@@ -986,7 +998,7 @@ export default function App() {
   const finTransicion = () => {
     const t = transicion
     setTransicion(null)
-    if (t) { avance.set(null); setPausa(false); setPisoMarcha(t.a); verPiso(t.a) }
+    if (t) { avance.set(null); setPausa(dormidoRef.current); setPisoMarcha(t.a); verPiso(t.a) }
   }
   // estado inicial para el siguiente paciente (OM3 lo pide al volver al inicio del tótem)
   reiniciarRef.current = () => {
@@ -1082,10 +1094,10 @@ export default function App() {
   if (rutaOk) rutaOk.tramos.reduce((n, t, k) => { inicioPasos.push(n); return n + t.pasos.length - (k > 0 ? 1 : 0) + (k === 0 && rutaOk.vertical ? 1 : 0) }, 0)
 
   return (
-    <div className={`pb-app modo-${modo === 'plano' ? '2d modo-plano' : modo}${INSERTADO ? ` insertado-${INSERTADO}` : ''}${guiaCel ? ' guia-cel' : ''}${VER ? ' solo-ver' : ''}${LIGERO ? ' ligero' : ''}`}>
+    <div className={`pb-app modo-${modo === 'plano' ? '2d modo-plano' : modo}${INSERTADO ? ` insertado-${INSERTADO}` : ''}${guiaCel ? ' guia-cel' : ''}${VER ? ' solo-ver' : ''}${LIGERO ? ' ligero' : ''}${dormido ? ' dormido' : ''}`}>
       {modo !== '3d'
-        ? <Mapa ref={mapa} plano={modo === 'plano'} d={d} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} origen={MARCA ? null : local(origen)} aqui={aqui} destino={destinoVista} pin={pinVista} foco={focoVista} hover={hover} onElegir={elegirDesdeMapa} onHover={setHover} lugaresIcono={lugaresIcono} pick={!!pick} onPick={onPick} trazo={pick?.tipo === 'trazo' ? { tipo: pick.paso, puntos: pick.puntos } : null} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} libre={ELEGIR} onLibre={elegirPunto} editor={admin} />
-        : <ErrorBoundary onError={() => { setModo('2d'); setAviso('El 3D no está disponible por ahora. Sigues en 2D.') }}><Suspense fallback={<Cargando texto="Preparando el 3D…" />}><Vista3D ref={vista3d} d={d} pisos={pisos} onPiso={verPiso} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} destino={destinoVista} pin={pinVista} foco={focoVista} recorrer={marchaAqui} pausa={pausa} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} /></Suspense></ErrorBoundary>}
+        ? <Mapa ref={mapa} plano={modo === 'plano'} d={d} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} origen={MARCA ? null : local(origen)} aqui={aqui} destino={destinoVista} pin={pinVista} foco={focoVista} hover={hover} onElegir={elegirDesdeMapa} onHover={setHover} lugaresIcono={lugaresIcono} pick={!!pick} onPick={onPick} trazo={pick?.tipo === 'trazo' ? { tipo: pick.paso, puntos: pick.puntos } : null} recorrer={marchaAqui} pausa={pausa} dormido={dormido} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} libre={ELEGIR} onLibre={elegirPunto} editor={admin} />
+        : <ErrorBoundary onError={() => { setModo('2d'); setAviso('El 3D no está disponible por ahora. Sigues en 2D.') }}><Suspense fallback={<Cargando texto="Preparando el 3D…" />}><Vista3D ref={vista3d} d={d} pisos={pisos} onPiso={verPiso} ruta={MARCA ? null : tramo} sigue={MARCA ? null : sigue} onSeguir={seguir} destino={destinoVista} pin={pinVista} foco={focoVista} recorrer={marchaAqui} pausa={pausa} dormido={dormido} onFinRecorrer={finTramo} onAvance={onAvance} desde={desdeAvance} /></Suspense></ErrorBoundary>}
 
       {/* columna izquierda: marca, búsqueda y ruta */}
       {admin && (

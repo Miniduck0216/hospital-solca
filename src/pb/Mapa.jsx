@@ -185,7 +185,7 @@ function imagenParqueo() {
   return g.getImageData(0, 0, t, t)
 }
 
-export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, origen, aqui = null, destino, pin = null, foco, hover, onElegir, onHover, lugaresIcono, pick = false, onPick, recorrer = false, pausa = false, onFinRecorrer, onAvance, desde, trazo = null, plano = false, libre = false, onLibre, editor = false }, fwd) {
+export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, origen, aqui = null, destino, pin = null, foco, hover, onElegir, onHover, lugaresIcono, pick = false, onPick, recorrer = false, pausa = false, dormido = false, onFinRecorrer, onAvance, desde, trazo = null, plano = false, libre = false, onLibre, editor = false }, fwd) {
   const ref = useRef(null)
   const mapa = useRef(null)
   const [listo, setListo] = useState(false)
@@ -193,11 +193,12 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
   const listoRef = useRef(false)
   useEffect(() => { listoRef.current = listo }, [listo])
   const cb = useRef({})
-  cb.current = { onElegir, onHover, onPick, pick, onFinRecorrer, onAvance, desde, pausa, plano, onSeguir, foco, pin, libre, onLibre, editor }
+  cb.current = { onElegir, onHover, onPick, pick, onFinRecorrer, onAvance, desde, pausa, dormido, plano, onSeguir, foco, pin, libre, onLibre, editor }
   const marcasRuta = useRef([])
   const anim = useRef(0)
   const andado = useRef(null)   // metros recorridos por el personaje (null: sin recorrido)
   const animCam = useRef(0)
+  const reanudarCam = useRef(null)   // vuelve a poner en marcha el cuadro a cuadro del recorrido tras mapa-pausa
 
   useImperativeHandle(fwd, () => ({
     // +/−: 1,5 niveles por toque; si se toca de nuevo mientras anima, suma sobre la meta anterior (no sobre el zoom a
@@ -791,6 +792,8 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     map.scrollZoom.disable(); map.scrollZoom.enable({ around: 'center' })
     map.touchZoomRotate.disable(); map.touchZoomRotate.enable({ around: 'center' })
     const paso = (now) => {
+      // tótem con el mapa oculto (mapa-pausa): no se piden más cuadros hasta mapa-seguir (reanudarCam)
+      if (cb.current.dormido) { animCam.current = 0; ultT = null; return }
       if (t0 === null) t0 = now + espera
       // modo ligero: 30 cuadros por segundo bastan para seguir la ruta
       if (LIGERO && now - ultCuadro < 33) { animCam.current = requestAnimationFrame(paso); return }
@@ -831,8 +834,10 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       animCam.current = requestAnimationFrame(paso)
     }
     animCam.current = requestAnimationFrame(paso)
+    reanudarCam.current = () => { if (!animCam.current) animCam.current = requestAnimationFrame(paso) }
     return () => {
-      cancelAnimationFrame(animCam.current); fuente.setData(vacio); andado.current = null
+      reanudarCam.current = null
+      cancelAnimationFrame(animCam.current); animCam.current = 0; fuente.setData(vacio); andado.current = null
       refrescarRuta.current?.()   // sin recorrido, la ruta vuelve a verse entera en azul
       flechaLigera?.remove()
       if (mapa.current === map && map.getLayer('ruta-pasos')) map.setPaintProperty('ruta-pasos', 'line-color', AZUL)
@@ -848,6 +853,18 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       map.touchZoomRotate.disable(); map.touchZoomRotate.enable()
     }
   }, [listo, ruta, recorrer])
+
+  // tótem: OM3 volvió a mostrar el mapa (mapa-seguir). Se ajusta al tamaño, se repinta una vez y el recorrido vuelve a
+  // dibujar cuadros (sigue en pausa hasta que el paciente toque ▶)
+  const estuvoDormido = useRef(false)
+  useEffect(() => {
+    if (dormido) { estuvoDormido.current = true; return }
+    const map = mapa.current
+    if (!estuvoDormido.current || !map) return
+    estuvoDormido.current = false
+    map.resize(); map.triggerRepaint()
+    reanudarCam.current?.()
+  }, [dormido])
 
   // ---------- resaltar desde la lista (hover externo)
   useEffect(() => {

@@ -13,6 +13,7 @@ mapa 2D sobre las calles y parqueaderos reales, buscador, rutas paso a paso y vi
 - 3D (apagado por ahora; se enciende con `VISTA_3D` en `src/pb/opciones.js`): el mismo modelo que va a Revit (IFC → GLB), sobre el mapa, con altura de muros ajustable, letreros y recorrido animado de la ruta.
 - Enlaces: `?origen=entrada-puerta-1&destino=…` y código QR del punto de partida.
 - Varios destinos posibles: `?destinos=a142,L-pb-quimio-informacion,P1:a7` (o `{ tipo: 'mapa-ir', destinos: [...], origen }` desde OM3) va al de la ruta más corta desde el origen, contando el cambio de piso. Los ids tienen la misma forma que `destino`; si llegan los dos, manda `destino`. Al trazar la ruta de un `mapa-ir`, el mapa avisa a OM3 `{ tipo: 'mapa-destino', id, nombre, piso }` con el id tal como llegó y el piso como número (PB 0, P1 1).
+- Tótem de OM3 (`?modo=totem&padre=…`): OM3 manda `{ tipo: 'mapa-pausa' }` al cerrar el mapa (el iframe queda oculto, no se descarga) y `{ tipo: 'mapa-seguir' }` al volver a mostrarlo. En pausa el recorrido se detiene sin perder la ruta (el paciente sigue con ▶), el 2D y el 3D dejan de dibujar, las animaciones se congelan y no sale `mapa-actividad`. Al seguir, el mapa se ajusta al tamaño y se repinta, sin reanudar solo el recorrido. Sin estos mensajes el mapa siempre está activo.
 - Para regenerar todo: `sh planta_real/web/actualizar_web.sh`.
 
 ## Datos del mapa: geometría aquí, información en OM3

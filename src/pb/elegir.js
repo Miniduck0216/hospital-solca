@@ -172,19 +172,32 @@ export const AVISO_ACTIVIDAD_MS = 5000
  * Aviso de uso para el tótem de OM3: { tipo: 'mapa-actividad' }. Los toques dentro del mapa (un iframe) no le llegan
  * a OM3, que contaba al paciente como ausente aunque estuviera usando el mapa: a los dos minutos salía «¿Sigue ahí?»
  * y la sesión se cerraba con el mapa en pantalla. Devuelve la función que se llama con cada toque, tecla o paso del
- * recorrido; manda como mucho un aviso cada `cada` ms.
+ * recorrido; manda como mucho un aviso cada `cada` ms. Con `activo()` en falso (OM3 escondió el mapa, ver
+ * pausaTotem) no manda nada.
  * @param {(mensaje: { tipo: 'mapa-actividad' }) => void} enviar
- * @param {{ cada?: number, ahora?: () => number }} [opciones]
+ * @param {{ cada?: number, ahora?: () => number, activo?: () => boolean }} [opciones]
  */
-export function avisadorActividad(enviar, { cada = AVISO_ACTIVIDAD_MS, ahora = Date.now } = {}) {
+export function avisadorActividad(enviar, { cada = AVISO_ACTIVIDAD_MS, ahora = Date.now, activo = () => true } = {}) {
   let ultimo = -Infinity
   return () => {
+    if (!activo()) return
     const t = ahora()
     if (t - ultimo < cada) return
     ultimo = t
     enviar({ tipo: 'mapa-actividad' })
   }
 }
+
+/**
+ * Mensajes del tótem de OM3 que esconden o vuelven a mostrar el mapa (OM3 no lo descarga: solo lo oculta).
+ * Devuelve true con { tipo: 'mapa-pausa' } (el mapa duerme: recorrido en pausa, sin animaciones ni avisos de
+ * actividad), false con { tipo: 'mapa-seguir' } (vuelve a estar activo) y null con cualquier otro mensaje.
+ */
+export function pausaTotem(mensaje) {
+  if (!mensaje || typeof mensaje !== 'object') return null
+  return mensaje.tipo === 'mapa-pausa' ? true : mensaje.tipo === 'mapa-seguir' ? false : null
+}
+
 // ---------- ubicación libre (como en Google Maps): un punto cualquiera del plano, no solo un lugar con nombre
 // El id lleva el piso y las coordenadas en metros del piso: «PB@12.35,-4.1», «P1@3,20.5». Sirve igual que el id de un
 // lugar en ?origen=, ?marcar=, mapa-ir y mapa-marcar; la ruta sale de la celda libre más cercana al punto.
