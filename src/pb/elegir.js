@@ -12,6 +12,8 @@ const URL_OK = (u) => { try { const x = new URL(u); return x.protocol === 'https
  * - modo=admin&ver=1: vista previa de solo lectura (ver): el mapa centrado en el pin, sin paneles; con padre acepta
  *   mapa-marcar. Si vienen ver=1 y elegir=1, gana ver
  * - marcar=<id> (solo con elegir o ver): lugar marcado con el pin al abrir (mismo formato que ?origen=)
+ * - modo=admin&padre=…&fijo=1 (solo con modoAdmin): editor fijo; la página de OM3 existe solo para editar, así que el
+ *   editor no se puede cerrar (sin «Cerrar edición» ni «Salir de administración»)
  * - modo=totem&padre=…: tótem con el mapa siempre cargado (padreTotem)
  * @param {string|URLSearchParams} busqueda
  */
@@ -24,7 +26,9 @@ export function leerModo(busqueda = '') {
   const ver = insertado === 'admin' && p.get('ver') === '1'
   const elegir = !ver && !!padre && p.get('elegir') === '1'
   const marcar = ver || elegir ? idValido(p.get('marcar')) : null
-  return { insertado, padre, modoAdmin: !!padre && !elegir && !ver, elegir, ver, marcar, padreTotem: padreDe('totem') }
+  const modoAdmin = !!padre && !elegir && !ver
+  const fijo = modoAdmin && p.get('fijo') === '1'
+  return { insertado, padre, modoAdmin, fijo, elegir, ver, marcar, padreTotem: padreDe('totem') }
 }
 
 /** id de lugar aceptable en ?marcar= o en mapa-marcar (a12, P1:a12, entrada-puerta-1, SB:L-x1); si no, null. */

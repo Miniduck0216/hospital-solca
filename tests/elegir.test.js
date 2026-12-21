@@ -7,17 +7,17 @@ const OM3 = 'https://dev-omniumportal.solcaquito.org.ec'
 
 test('elegir=1 con modo=admin y padre activa el modo elegir, no el editor', () => {
   const m = leerModo(`?modo=admin&elegir=1&padre=${encodeURIComponent(OM3 + '/admin/mapa')}&sede=quito&edificio=principal`)
-  assert.deepEqual(m, { insertado: 'admin', padre: OM3, modoAdmin: false, elegir: true, ver: false, marcar: null, padreTotem: null })
+  assert.deepEqual(m, { insertado: 'admin', padre: OM3, modoAdmin: false, fijo: false, elegir: true, ver: false, marcar: null, padreTotem: null })
 })
 
 test('sin elegir, modo=admin con padre sigue siendo el editor de siempre', () => {
-  assert.deepEqual(leerModo(`?modo=admin&padre=${OM3}`), { insertado: 'admin', padre: OM3, modoAdmin: true, elegir: false, ver: false, marcar: null, padreTotem: null })
+  assert.deepEqual(leerModo(`?modo=admin&padre=${OM3}`), { insertado: 'admin', padre: OM3, modoAdmin: true, fijo: false, elegir: false, ver: false, marcar: null, padreTotem: null })
   assert.equal(leerModo(`?modo=admin&padre=${OM3}&elegir=0`).elegir, false)
   assert.equal(leerModo(`?modo=admin&padre=${OM3}&elegir=0`).modoAdmin, true)
 })
 
 test('elegir no se activa sin padre válido ni fuera de modo=admin', () => {
-  assert.deepEqual(leerModo('?modo=admin&elegir=1'), { insertado: 'admin', padre: null, modoAdmin: false, elegir: false, ver: false, marcar: null, padreTotem: null })
+  assert.deepEqual(leerModo('?modo=admin&elegir=1'), { insertado: 'admin', padre: null, modoAdmin: false, fijo: false, elegir: false, ver: false, marcar: null, padreTotem: null })
   assert.equal(leerModo('?modo=admin&elegir=1&padre=javascript:alert(1)').elegir, false)
   assert.equal(leerModo(`?modo=totem&elegir=1&padre=${OM3}`).elegir, false)
   assert.equal(leerModo(`?modo=guia&elegir=1&padre=${OM3}`).elegir, false)
@@ -25,13 +25,20 @@ test('elegir no se activa sin padre válido ni fuera de modo=admin', () => {
 })
 
 test('los demás modos quedan igual que antes', () => {
-  assert.deepEqual(leerModo(''), { insertado: null, padre: null, modoAdmin: false, elegir: false, ver: false, marcar: null, padreTotem: null })
-  assert.deepEqual(leerModo('?origen=entrada-puerta-1&destino=a12'), { insertado: null, padre: null, modoAdmin: false, elegir: false, ver: false, marcar: null, padreTotem: null })
-  assert.deepEqual(leerModo(`?modo=totem&padre=${OM3}`), { insertado: 'totem', padre: null, modoAdmin: false, elegir: false, ver: false, marcar: null, padreTotem: OM3 })
-  assert.deepEqual(leerModo('?modo=guia'), { insertado: 'guia', padre: null, modoAdmin: false, elegir: false, ver: false, marcar: null, padreTotem: null })
+  assert.deepEqual(leerModo(''), { insertado: null, padre: null, modoAdmin: false, fijo: false, elegir: false, ver: false, marcar: null, padreTotem: null })
+  assert.deepEqual(leerModo('?origen=entrada-puerta-1&destino=a12'), { insertado: null, padre: null, modoAdmin: false, fijo: false, elegir: false, ver: false, marcar: null, padreTotem: null })
+  assert.deepEqual(leerModo(`?modo=totem&padre=${OM3}`), { insertado: 'totem', padre: null, modoAdmin: false, fijo: false, elegir: false, ver: false, marcar: null, padreTotem: OM3 })
+  assert.deepEqual(leerModo('?modo=guia'), { insertado: 'guia', padre: null, modoAdmin: false, fijo: false, elegir: false, ver: false, marcar: null, padreTotem: null })
   assert.equal(leerModo('?modo=otro').insertado, null)
   // acepta también URLSearchParams
   assert.equal(leerModo(new URLSearchParams(`modo=admin&padre=${OM3}&elegir=1`)).elegir, true)
+})
+
+test('editor fijo (?fijo=1): solo con el editor de OM3', () => {
+  assert.deepEqual(leerModo(`?modo=admin&padre=${OM3}&fijo=1`), { insertado: 'admin', padre: OM3, modoAdmin: true, fijo: true, elegir: false, ver: false, marcar: null, padreTotem: null })
+  assert.equal(leerModo(`?modo=admin&padre=${OM3}&fijo=0`).fijo, false)
+  // sin padre, en elegir, en ver o fuera de admin no aplica
+  for (const q of ['?modo=admin&fijo=1', `?modo=admin&padre=${OM3}&elegir=1&fijo=1`, `?modo=admin&padre=${OM3}&ver=1&fijo=1`, `?modo=totem&padre=${OM3}&fijo=1`, '?fijo=1']) assert.equal(leerModo(q).fijo, false, q)
 })
 
 test('id elegido: el mismo formato que el origen de OM3', () => {
@@ -72,9 +79,9 @@ test('mensaje mapa-elegido', () => {
 
 test('ver=1: vista previa de solo lectura, con o sin padre; gana a elegir', () => {
   assert.deepEqual(leerModo(`?modo=admin&padre=${OM3}&ver=1&marcar=P1:a12&sede=quito&edificio=principal`),
-    { insertado: 'admin', padre: OM3, modoAdmin: false, elegir: false, ver: true, marcar: 'P1:a12', padreTotem: null })
+    { insertado: 'admin', padre: OM3, modoAdmin: false, fijo: false, elegir: false, ver: true, marcar: 'P1:a12', padreTotem: null })
   assert.deepEqual(leerModo('?modo=admin&ver=1&marcar=entrada-puerta-1'),
-    { insertado: 'admin', padre: null, modoAdmin: false, elegir: false, ver: true, marcar: 'entrada-puerta-1', padreTotem: null })
+    { insertado: 'admin', padre: null, modoAdmin: false, fijo: false, elegir: false, ver: true, marcar: 'entrada-puerta-1', padreTotem: null })
   const ambos = leerModo(`?modo=admin&padre=${OM3}&ver=1&elegir=1`)
   assert.equal(ambos.ver, true)
   assert.equal(ambos.elegir, false)
