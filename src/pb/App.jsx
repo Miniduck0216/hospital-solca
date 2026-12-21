@@ -289,6 +289,9 @@ const EN_MARCO = (() => { try { return window.self !== window.top } catch { retu
 const URL_OK = (u) => { try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:' ? x : null } catch { return null } }
 const PADRE = MODO.padre
 const MODO_ADMIN = MODO.modoAdmin
+// editor fijo (?modo=admin&padre=…&fijo=1): la página de OM3 existe solo para editar (Tótems → Mapas); el editor no
+// se cierra: sin «Cerrar edición» ni «Salir de administración». «Ocultar» sigue plegando el panel
+const FIJO = MODO.fijo
 // elegir la ubicación de un tótem (?modo=admin&padre=…&elegir=1): un toque en una entrada, un lugar o un ambiente lo
 // resalta y lo manda a OM3 ({ tipo: 'mapa-elegido', id, nombre, piso }); sin rutas ni editor. Usa lo publicado.
 const ELEGIR = MODO.elegir
@@ -447,7 +450,9 @@ export default function App() {
   const [selAdmin, setSelAdmin] = useState(null)
   // «Salir» solo cierra el panel de administración y deja el mapa como estaba. Dentro de OM3 también avisa con
   // «mapa-salir»: OM3 decide si además cierra el editor (Panel de Control) o se queda donde está (Tótems → Mapas).
+  // Con el editor fijo no hace nada.
   const salirAdmin = () => {
+    if (FIJO) return
     setAdmin(false)
     setPick(null)
     setSelAdmin(null)
@@ -1088,7 +1093,7 @@ export default function App() {
           onLugar={onLugar} onQuitarLugar={onQuitarLugar} onPaso={onPaso} onQuitarPaso={onQuitarPaso}
           onRestablecer={onRestablecer} pick={pick} onPick={setPick} enOm3={MODO_ADMIN} sel={selAdmin} onSel={setSelAdmin} hover={hover} onHover={setHover}
           onIr={(x, y) => mapa.current?.irA?.(x, y, 20.3)} pisos={(d?.edificio?.pisos || []).filter((p) => p.disponible)} onPiso={verPiso}
-          onSalir={salirAdmin} />
+          onSalir={FIJO ? undefined : salirAdmin} />
       )}
 
       {ELEGIR && (
@@ -1253,7 +1258,8 @@ export default function App() {
           ...(modo !== '3d' ? [{ id: 'norte', icono: 'brujula', titulo: 'Enderezar el plano', onClick: () => vista()?.norte?.() }] : []),
           { id: 'piso', texto: d.piso?.corto || 'PB', titulo: 'Cambiar de piso', on: pisosAbierto, onClick: () => setPisosAbierto((v) => !v) },
           // en el editor de OM3 el botón vuelve a abrir el panel sin clave (OM3 ya validó el permiso)
-          ...(INSERTADO && !MODO_ADMIN ? [] : [{ id: 'admin', icono: 'ajustes', titulo: admin ? 'Salir de administración' : 'Administración', on: admin, onClick: () => (admin ? salirAdmin() : MODO_ADMIN ? setAdmin(true) : setPedirClave(true)) }]),
+          // con el editor fijo no hay botón: el panel no se cierra
+          ...((INSERTADO && !MODO_ADMIN) || FIJO ? [] : [{ id: 'admin', icono: 'ajustes', titulo: admin ? 'Salir de administración' : 'Administración', on: admin, onClick: () => (admin ? salirAdmin() : MODO_ADMIN ? setAdmin(true) : setPedirClave(true)) }]),
         ])} />
         {pisosAbierto && (
           <ul className="pb-leyenda pb-pisos" aria-label="Pisos">

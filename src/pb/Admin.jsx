@@ -321,7 +321,8 @@ export function PanelAdmin({
         </div>
         <div className="admin-cab-btns">
           <button className="btn-claro" onClick={() => setPlegado(true)} aria-expanded="true">Ocultar</button>
-          <button className="btn-claro" onClick={pedirSalir}>Cerrar edición</button>
+          {/* sin onSalir (editor fijo de OM3) el editor no se cierra */}
+          {onSalir && <button className="btn-claro" onClick={pedirSalir}>Cerrar edición</button>}
         </div>
       </div>
       <div className={`admin-estado${totalCambios ? ' con' : ''}`} role="status">
