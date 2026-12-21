@@ -632,6 +632,11 @@ body { background: #E9EDF1; }
 @keyframes brillo-barrido { 0% { transform: translateX(-100%); } 50%, 100% { transform: translateX(100%); } }
 @keyframes brillo-borde { 0% { background-position: 100% 0; opacity: 0; } 25% { opacity: 1; } 50% { background-position: 0% 0; opacity: 0; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .boton-brillo::before, .boton-brillo::after { animation: none; opacity: 0; } }
+/* modo ligero (tótem): el brillo se repetía sin fin mientras el botón «Caminar» estaba a la vista (y el borde anima
+   background-position con máscara, que se repinta en cada cuadro). Sin brillo; el botón queda igual. */
+.ligero .boton-brillo::before, .ligero .boton-brillo::after { animation: none; opacity: 0; }
+/* tótem con el mapa oculto (mensaje mapa-pausa de OM3): ninguna animación CSS sigue corriendo */
+.dormido *, .dormido *::before, .dormido *::after { animation-play-state: paused !important; }
 
 /* Color de la guía según la categoría elegida (CATS[…].acento: Consultorios azul, Farmacia morado…): la píldora, la
    burbuja de la lupa y la categoría marcada. Sin categoría, gris claro como antes. La barra «Guía del hospital» toma

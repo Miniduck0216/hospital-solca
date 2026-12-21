@@ -925,7 +925,8 @@ function SeguirAltura({ controles, altura }) {
 // modo ligero: el lienzo se dibuja a pedido. Reloj de cuadros: 30 por segundo mientras hay movimiento (caminar,
 // vuelo de cámara, pisos que suben o bajan, inercia de los controles) y 6 tras 1 s quieto. El movimiento se detecta
 // comparando la cámara con el cuadro anterior y con las marcas de inicio (ultimoImpulso, pedidoZoom).
-function Cuadros({ caminando = false, controles, pedido, marca, invalidarRef }) {
+// Con el mapa oculto en el tótem (dormido, mensaje mapa-pausa de OM3) no se pide ningún cuadro.
+function Cuadros({ caminando = false, dormido = false, controles, pedido, marca, invalidarRef }) {
   const { invalidate } = useThree()
   const [fps, setFps] = useState(6)
   const fpsRef = useRef(6)
@@ -948,9 +949,10 @@ function Cuadros({ caminando = false, controles, pedido, marca, invalidarRef }) 
     if (nuevo !== fpsRef.current) { fpsRef.current = nuevo; setFps(nuevo) }
   })
   useEffect(() => {
+    if (dormido) return
     const id = setInterval(() => { if (!document.hidden) invalidate() }, 1000 / fps)
     return () => clearInterval(id)
-  }, [invalidate, fps])
+  }, [invalidate, fps, dormido])
   return null
 }
 
@@ -962,7 +964,7 @@ function Depurar() {
 }
 
 const ORDEN = (a, b) => a.nivel - b.nivel
-export const Vista3D = forwardRef(function Vista3D({ d, pisos = {}, ruta, sigue = null, onSeguir, destino, pin = null, foco, recorrer = false, pausa = false, onFinRecorrer, onAvance, desde, onPiso }, fwd) {
+export const Vista3D = forwardRef(function Vista3D({ d, pisos = {}, ruta, sigue = null, onSeguir, destino, pin = null, foco, recorrer = false, pausa = false, dormido = false, onFinRecorrer, onAvance, desde, onPiso }, fwd) {
   const [corte, setCorte] = useState(1.2)   // muros bajos por defecto: se ven los pisos, como en una planta de arquitectura
   const [letreros, setLetreros] = useState(true)
   const [opciones, setOpciones] = useState(false)   // altura de muros y letreros: plegados para no recargar la pantalla
@@ -1057,9 +1059,9 @@ export const Vista3D = forwardRef(function Vista3D({ d, pisos = {}, ruta, sigue 
   }
   return (
     <div className="pb-3d">
-      <Canvas shadows={!LIGERO} flat dpr={LIGERO ? 1 : [1, 2]} frameloop={LIGERO ? 'demand' : 'always'} camera={{ position: [cx + 95, altura + 110, -cy + 95], fov: 32, near: 0.5, far: 2400 }}
+      <Canvas shadows={!LIGERO} flat dpr={LIGERO ? 1 : [1, 2]} frameloop={dormido ? 'never' : LIGERO ? 'demand' : 'always'} camera={{ position: [cx + 95, altura + 110, -cy + 95], fov: 32, near: 0.5, far: 2400 }}
         gl={{ antialias: !LIGERO, powerPreference: LIGERO ? 'low-power' : 'high-performance' }}>
-        {LIGERO && <Cuadros caminando={recorrer && !pausa} controles={controles} pedido={pedidoZoom} marca={ultimoImpulso} invalidarRef={invalidarRef} />}
+        {LIGERO && <Cuadros caminando={recorrer && !pausa} dormido={dormido} controles={controles} pedido={pedidoZoom} marca={ultimoImpulso} invalidarRef={invalidarRef} />}
         <Depurar />
         {/* luz pareja y fría, sol suave: con la paleta clara, más luz quemaría los pisos a blanco (el lienzo no lleva
             curva de tonos) */}

@@ -1,7 +1,7 @@
 // Pruebas del modo elegir (OM3 fija la ubicación de un tótem tocando el mapa) y de la lectura del modo (node --test).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AVISO_ACTIVIDAD_MS, avisadorActividad, idGlobal, idValido, leerModo, mensajeDestino, mensajeElegido, numeroPiso, origenesSinDestino, pinDe, pisoDeId } from '../src/pb/elegir.js'
+import { AVISO_ACTIVIDAD_MS, avisadorActividad, idGlobal, idValido, leerModo, mensajeDestino, mensajeElegido, numeroPiso, origenesSinDestino, pausaTotem, pinDe, pisoDeId } from '../src/pb/elegir.js'
 
 const OM3 = 'https://dev-omniumportal.solcaquito.org.ec'
 
@@ -162,4 +162,26 @@ test('tótem: el aviso de actividad sale con el primer toque y luego como mucho 
   assert.equal(enviados.length, 1)
   t += 1; avisar()
   assert.equal(enviados.length, 2)
+})
+
+test('tótem: con el mapa oculto (mapa-pausa) no sale ningún aviso de actividad; con mapa-seguir vuelve', () => {
+  let t = 1000
+  let activo = true
+  const enviados = []
+  const avisar = avisadorActividad((m) => enviados.push(m), { ahora: () => t, activo: () => activo })
+  activo = false
+  avisar(); t += AVISO_ACTIVIDAD_MS * 3; avisar()
+  assert.equal(enviados.length, 0)
+  activo = true
+  avisar()
+  assert.deepEqual(enviados, [{ tipo: 'mapa-actividad' }])
+})
+
+test('mensajes mapa-pausa y mapa-seguir de OM3', () => {
+  assert.equal(pausaTotem({ tipo: 'mapa-pausa' }), true)
+  assert.equal(pausaTotem({ tipo: 'mapa-seguir' }), false)
+  assert.equal(pausaTotem({ tipo: 'mapa-ir', destino: 'a12' }), null)
+  assert.equal(pausaTotem({ tipo: 'mapa-reiniciar' }), null)
+  assert.equal(pausaTotem(null), null)
+  assert.equal(pausaTotem('mapa-pausa'), null)
 })
