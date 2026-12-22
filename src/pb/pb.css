@@ -71,7 +71,10 @@ body { background: #E9EDF1; }
 .pb-seg { display: flex; background: #fff; border-radius: 14px; box-shadow: var(--m-sombra); padding: 4px; gap: 2px; }
 .pb-seg button { border: 0; background: transparent; border-radius: 10px; padding: 9px 13px; font-weight: 800; font-size: .85rem; color: var(--m-gris); cursor: pointer; }
 .pb-seg button[aria-selected="true"], .pb-seg button[aria-pressed="true"] { background: var(--m-tinta); color: #fff; }
-.pb-seg button:hover:not([aria-selected="true"]):not([aria-pressed="true"]) { background: #F1F4F7; }
+/* solo con ratón: en pantalla táctil el :hover se queda pegado después del toque */
+@media (hover: hover) {
+  .pb-seg button:hover:not([aria-selected="true"]):not([aria-pressed="true"]):not([aria-checked="true"]) { background: #F1F4F7; }
+}
 .zoom-pb { display: flex; flex-direction: column; background: #fff; border-radius: 14px; box-shadow: var(--m-sombra); padding: 4px; gap: 2px; }
 .zoom-pb button { width: 44px; height: 40px; border: 0; background: transparent; border-radius: 10px; display: grid; place-items: center; color: var(--m-tinta); cursor: pointer; }
 .zoom-pb button:hover { background: #F1F4F7; }
