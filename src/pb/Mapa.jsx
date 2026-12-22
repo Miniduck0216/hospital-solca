@@ -711,6 +711,14 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       const t = (s - acum[k - 1]) / ((acum[k] - acum[k - 1]) || 1)
       return { x: P[k - 1][0] + (P[k][0] - P[k - 1][0]) * t, y: P[k - 1][1] + (P[k][1] - P[k - 1][1]) * t, dx: P[k][0] - P[k - 1][0], dy: P[k][1] - P[k - 1][1] }
     }
+    // hacia dónde mira la flecha: del punto 1 m antes al punto 1 m después. Con el tramo exacto giraba de golpe en las
+    // esquinas y temblaba en los pasillos en diagonal, que la ruta sube en escalones de menos de 1 m
+    const MIRA = 1
+    const enMirando = (s) => {
+      const q = en(s), a = en(Math.max(0, s - MIRA)), b = en(Math.min(L, s + MIRA))
+      const dx = b.x - a.x, dy = b.y - a.y
+      return Math.hypot(dx, dy) > 0.05 ? { ...q, dx, dy } : q
+    }
     // el recorrido sigue donde iba (al volver del 3D o si la ruta se recalcula mientras se camina)
     const s0 = Math.max(0, Math.min(L, cb.current.desde?.() ?? 0))
     const fuente = map.getSource('caminante')
@@ -722,12 +730,14 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
     }
     // modo ligero (tótem): la flecha es un ícono que solo se mueve y gira en pantalla; dibujarla en el mapa obligaba a
     // recalcular sus datos en cada cuadro
+    // (subpixelPositioning: sin él se redondea a píxeles enteros y, con el centro del mapa en medio píxel —ancho o alto
+    // impar—, saltaba 1 px de ida y vuelta en cada cuadro)
     let flechaLigera = null
     if (LIGERO) {
       const el = document.createElement('div')
       el.className = 'pb-flecha-ligera'
       el.innerHTML = '<svg width="38" height="38" viewBox="-19 -19 38 38"><circle r="17" fill="#2355E6" fill-opacity=".22" stroke="#2355E6" stroke-opacity=".6" stroke-width="1.5"/><path d="M0 -13 L9 9 L0 4 L-9 9 Z" fill="#2355E6" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>'
-      flechaLigera = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(aLonLat(P[0][0], P[0][1])).addTo(map)
+      flechaLigera = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true }).setLngLat(aLonLat(P[0][0], P[0][1])).addTo(map)
     }
     const dibujar = (q) => {
       if (flechaLigera) { flechaLigera.setLngLat(aLonLat(q.x, q.y)).setRotation(rumboHacia(q.dx, q.dy)); return }
@@ -741,7 +751,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
         { type: 'Feature', properties: { tipo: 'dir' }, geometry: { type: 'Polygon', coordinates: [[...flecha, flecha[0]].map(([x, y]) => aLonLat(x, y))] } },
       ]))
     }
-    const p0 = en(s0)
+    const p0 = enMirando(s0)
     dibujar(p0)
     andado.current = s0
     // al caminar, lo que falta se aclara y lo andado queda en azul
@@ -795,8 +805,9 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       // tótem con el mapa oculto (mapa-pausa): no se piden más cuadros hasta mapa-seguir (reanudarCam)
       if (cb.current.dormido) { animCam.current = 0; ultT = null; return }
       if (t0 === null) t0 = now + espera
-      // modo ligero: 30 cuadros por segundo bastan para seguir la ruta
-      if (LIGERO && now - ultCuadro < 33) { animCam.current = requestAnimationFrame(paso); return }
+      // modo ligero: 30 cuadros por segundo bastan para seguir la ruta (30 ms y no 33: a 60 Hz dos cuadros son 33,3 ms y
+      // por milésimas se esperaba a veces un tercero, con lo que la marcha iba a tirones)
+      if (LIGERO && now - ultCuadro < 30) { animCam.current = requestAnimationFrame(paso); return }
       // avance a VELOCIDAD_FLECHA; en pausa (p. ej. esperando el ascensor) la flecha se queda quieta y la cámara queda libre
       const dt = ultT === null ? 0 : Math.min(0.25, (now - ultT) / 1000)
       ultT = now
@@ -809,7 +820,7 @@ export const Mapa = forwardRef(function Mapa({ d, ruta, sigue = null, onSeguir, 
       // lo caminado se repinta seguido (cada 150 ms en el tótem, 50 ms en otros equipos: pasos de 0,2 a 0,5 m, se ve
       // continuo); rehacerlo en cada cuadro recalcula el mapa y baja la fluidez
       if (now - ultRuta > (LIGERO ? 150 : 50) || sAct >= L) { ultRuta = now; refrescarRuta.current?.() }
-      const q = en(sAct)
+      const q = enMirando(sAct)
       posFlecha.current = q
       dibujar(q)
       const libre = map.isMoving() || now < libreHasta || (cb.current.pausa && now >= t0)
